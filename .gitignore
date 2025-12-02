@@ -1,0 +1,8 @@
+bin/
+data/
+*.pem
+/opt/
+.idea/
+.vscode/
+configs/config.local.yaml
+deploy/bind/*.key.local
