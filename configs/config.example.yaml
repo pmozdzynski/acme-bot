@@ -1,0 +1,85 @@
+# acme-bot configuration - copy to /etc/acme-bot/config.yaml (or pass -config)
+# Design and diagrams: docs/architectures.md
+
+listen: "0.0.0.0:8443"        # TLS terminates on the reverse proxy; do not expose directly
+email: "hostmaster@example.com"
+data_dir: "/var/lib/acme-bot" # ACME account keys, issued certs
+default_issuer: aws   # used when a request omits "issuer"; aws (Amazon) | letsencrypt
+
+# ui:
+#   session_key: "..."
+#   # Show Admin → Users "Add local user". Default false (hidden).
+#   # Same effect as starting with -allow-local-user-create.
+#   allow_local_user_create: false
+
+# Named API clients. Humans and machines use the same bearer-token API.
+# Generate a token and its hash:
+#   TOKEN=$(openssl rand -hex 32); echo "$TOKEN"; printf '%s' "$TOKEN" | shasum -a 256
+# Store only token_sha256 here. The plaintext "token:" key also works but leaves the
+# secret on disk, so use it for local development only.
+clients:
+  - id: svc-ops
+    token_sha256: "REPLACE_WITH_SHA256_OF_TOKEN"
+    issuers: [letsencrypt, aws]
+    domains:
+      - "portal.svc.example.com"
+      - "*.svc.example.com"
+    # Bot generates and stores the private key instead of taking a CSR.
+    allow_generate_key: false
+    # Bot may write its own DNS-01 TXT records in the ACME zone.
+    allow_dns_write: true
+
+letsencrypt:
+  # WARNING: when this key is omitted it defaults to false, which is PRODUCTION
+  # Let's Encrypt and real rate limits. Keep it true until DNS-01 works end to end.
+  staging: true
+
+# AWS ACM ACME. The validation CNAME is a persistent ACM control-plane resource,
+# not a DNS-01 challenge, and you publish it in the parent zone yourself.
+aws:
+  region: "eu-west-1"
+  directory: "https://acm-acme-enroll.eu-west-1.api.aws/<endpoint-id>/directory"
+  endpoint_arn: "arn:aws:acm:eu-west-1:<account-id>:acme-endpoint/<endpoint-id>"
+  eab_kid: ""
+  eab_hmac_key: ""            # secret: deliver out of band, never commit
+
+dns:
+  # Required. Every BIND node that accepts TSIG updates. If there is no zone
+  # transfer between them, list them all: each one must receive the TXT, because
+  # the CA may query any of them. Addresses below are documentation examples.
+  # Single-host legacy form still works: nameserver: "192.0.2.10:53"
+  nameservers:
+    - "192.0.2.10:53"
+    - "192.0.2.11:53"
+    - "198.51.100.10:53"
+    - "198.51.100.11:53"
+  # BIND key file - identical path on the bot host and the BIND masters
+  tsig_file: "/opt/acme/acme.key"
+  # Zone the bot writes short-lived DNS-01 TXT records into
+  zone_acme: "acme.example.com"
+  # Parent zone. The bot never writes here.
+  zone_parent: "example.com"
+  # Confirm the TXT is visible on every node written to. Use the nodes directly
+  # if your internal recursive DNS is split-horizon and lacks the ACME records.
+  # Defaults to nameservers when omitted.
+  resolvers:
+    - "192.0.2.10:53"
+    - "192.0.2.11:53"
+    - "198.51.100.10:53"
+    - "198.51.100.11:53"
+  propagation_timeout: 2m
+  polling_interval: 5s
+  # AWS gives up on an unvalidated domain after about 72h
+  aws_validation_timeout: 72h
+
+# Default age recipients for generate-key orders (age1… public keys only).
+# The bot holds no matching identity and cannot decrypt. Override per request
+# via UI "Age recipients" or API age_recipients. See docs/cert-storage-age.md.
+store:
+  key_recipients: []
+    # - age1...   # your own public key, from: age-keygen -o age.key
+
+renew:
+  interval: 1h                  # how often the worker checks for due certs
+  # Omit letsencrypt_before for product default 14 days. Admin → Renewal can override.
+  # letsencrypt_before: 14d

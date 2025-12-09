@@ -1,0 +1,36 @@
+# Local Podman smoke config. Copy to config.local.yaml (gitignored):
+#   cp configs/config.local.example.yaml configs/config.local.yaml
+#
+# Token below is for local curl only - do not use in production.
+
+listen: "0.0.0.0:8443"
+# Must use a real public TLD (LE rejects .invalid / .test / .local).
+email: "hostmaster@example.com"
+data_dir: "/var/lib/acme-bot"
+default_issuer: aws
+
+# Legacy shared token (HTTP auth still uses api_token today).
+api_token: "local-dev-token-change-me"
+
+letsencrypt:
+  staging: true
+
+dns:
+  # For real LE staging, point at your BIND masters:
+  # nameservers: ["203.0.113.10:53", "203.0.113.20:53"]
+  nameserver: "127.0.0.1:53"
+  tsig_file: "/opt/acme/acme.key"
+  zone_acme: "acme.example.com"
+  zone_parent: "example.com"
+  # resolvers defaults to the nameserver above.
+  propagation_timeout: 2m
+  polling_interval: 5s
+
+store:
+  key_recipients: []
+    # - age1...   # your own public key, from: age-keygen -o age.key
+
+renew:
+  interval: 1h
+  # letsencrypt_before omitted → product default 14 days (336h)
+  # letsencrypt_before: 14d
