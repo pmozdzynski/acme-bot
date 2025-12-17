@@ -1,0 +1,14 @@
+; === Add to example.com zone (once) ===
+; No CAA issuewild for letsencrypt.org - hostnames only (issue CAA already on parent).
+
+; Delegate ACME challenge zone to the BIND masters only
+acme			IN	NS	ns1.example.net.
+acme			IN	NS	ns2.example.net.
+
+; Per-hostname challenge aliases (add one CNAME per name you automate).
+; Bot writes TXT at the CNAME target under acme.example.com.
+; _acme-challenge.foo		IN	CNAME	foo.acme.example.com.
+; _acme-challenge			IN	CNAME	apex.acme.example.com.
+; _acme-challenge.apps.k8s	IN	CNAME	apps-k8s.acme.example.com.
+; For wildcard *.apps.k8s.example.com the challenge name is:
+; _acme-challenge.apps.k8s	IN	CNAME	apps-k8s.acme.example.com.

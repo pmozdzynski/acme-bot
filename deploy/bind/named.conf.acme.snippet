@@ -1,0 +1,32 @@
+# Snippet for BIND masters (ns1 / ns2 primary that accepts updates).
+# 1) Install identical key on masters AND acme-bot host:
+#      /opt/acme/acme.key
+# 2) Include this zone in named.conf (once).
+# 3) On ns2, either also master with dual nsupdate, OR make this zone a slave of ns1.
+
+include "/opt/acme/acme.key";
+
+# --- ns1 (primary / allows updates) ---
+zone "acme.example.com" IN {
+	type master;
+	file "/var/named/data/acme.example.com.zone";
+	allow-query { any; };
+	update-policy {
+		grant le-acme. zonesub TXT;
+	};
+	# Optional: allow ns2 / internal secondaries to AXFR this zone.
+	allow-transfer {
+		# allow_xfer_internal;   # define as needed for ns2
+	};
+	also-notify {
+		203.0.113.20;	# ns2 - adjust if slave
+	};
+};
+
+# --- ns2 alternative: slave of ns1 (preferred vs dual-master) ---
+# zone "acme.example.com" IN {
+#	type slave;
+#	file "slaves/acme.example.com.zone";
+#	masters { 203.0.113.10; };
+#	allow-query { any; };
+# };

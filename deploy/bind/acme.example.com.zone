@@ -1,0 +1,16 @@
+$TTL 300
+@	IN	SOA	ns1.example.net. hostmaster.example.net. (
+		2026072801	; serial YYYYMMDDnn
+		3600		; refresh
+		900		; retry
+		604800		; expire
+		300 )		; negative cache
+;
+
+; Authoritative only on the BIND masters that accept TSIG updates.
+		IN	NS	ns1.example.net.
+		IN	NS	ns2.example.net.
+
+; Dynamic ACME TXT records are added here by acme-bot via RFC2136 / TSIG (le-acme).
+; Example after a challenge (do not commit real challenge tokens):
+; foo			IN	TXT	"challenge-token"
