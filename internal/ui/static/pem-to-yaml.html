@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>PEM to YAML · acme-bot</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #fff;
+      --ink: #1a2332;
+      --muted: #5c6b7a;
+      --line: #d5dde5;
+      --accent: #0b6e4f;
+      --danger: #a33;
+      --font: "IBM Plex Sans", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background: linear-gradient(160deg, #eef3f0 0%, var(--bg) 40%, #e8eef5 100%);
+      min-height: 100vh;
+      padding: 1.25rem;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.35rem; }
+    .muted { color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem 1.35rem;
+      margin-top: 0.85rem;
+    }
+    .banner {
+      background: #eef6f2;
+      border: 1px solid #b7d4c6;
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+      margin: 0.75rem 0 0;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+    label { display: block; font-weight: 600; font-size: 0.88rem; margin: 0.85rem 0 0.35rem; }
+    input[type="text"], select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.55rem 0.65rem;
+      font: inherit;
+      color: var(--ink);
+      background: #fff;
+    }
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      min-height: 10rem;
+      resize: vertical;
+    }
+    textarea#out { min-height: 12rem; background: #fafbfc; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.85rem; }
+    button, .btn {
+      appearance: none;
+      border: none;
+      border-radius: 6px;
+      padding: 0.5rem 0.9rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      display: inline-block;
+    }
+    button.secondary, .btn.secondary {
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .err { color: var(--danger); font-size: 0.88rem; margin-top: 0.5rem; min-height: 1.2em; }
+    .hint { margin-top: 0.35rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PEM to YAML</h1>
+    <p class="muted">Standalone converter for Ansible inventory / vault. Runs entirely in this page (browser memory only). Nothing is uploaded or stored. Prefer downloading this file and opening it offline when pasting a <strong>private key</strong>.</p>
+    <div class="banner">
+      <strong>Private keys:</strong> this tool never sends PEM to a server. Put the generated key variable into ansible-vault. Fullchain YAML is public and may be pasted into plaintext inventory.
+    </div>
+
+    <div class="card">
+      <label for="kind">PEM type</label>
+      <select id="kind">
+        <option value="fullchain">Full chain (certificate)</option>
+        <option value="key" selected>Private key</option>
+      </select>
+
+      <label for="name">Name (FQDN or label)</label>
+      <input type="text" id="name" placeholder="web.example.com" autocomplete="off" spellcheck="false">
+      <p class="muted hint">Used to build the variable name, e.g. <span class="mono">vault_nginx_tls_web_example_com_key</span>.</p>
+
+      <label for="varname">Variable name (optional override)</label>
+      <input type="text" id="varname" placeholder="leave blank to auto-build" autocomplete="off" spellcheck="false">
+
+      <label for="pem">Paste PEM</label>
+      <textarea id="pem" placeholder="-----BEGIN …-----" spellcheck="false"></textarea>
+      <p class="err" id="err"></p>
+
+      <div class="row">
+        <button type="button" id="convert">Convert</button>
+        <button type="button" class="secondary" id="copy" disabled>Copy YAML</button>
+        <button type="button" class="secondary" id="dl-yml" disabled>Download .yml</button>
+        <button type="button" class="secondary" id="clear">Clear</button>
+      </div>
+
+      <label for="out">YAML output</label>
+      <textarea id="out" readonly spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <script>
+(function () {
+  var kindEl = document.getElementById("kind");
+  var nameEl = document.getElementById("name");
+  var varEl = document.getElementById("varname");
+  var pemEl = document.getElementById("pem");
+  var outEl = document.getElementById("out");
+  var errEl = document.getElementById("err");
+  var copyBtn = document.getElementById("copy");
+  var dlBtn = document.getElementById("dl-yml");
+
+  function slugify(s) {
+    s = String(s || "").trim().toLowerCase();
+    var out = "";
+    var lastUs = false;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (/[a-z0-9]/.test(c)) {
+        out += c;
+        lastUs = false;
+      } else if (c === "." || c === "-" || c === "_" || c === " ") {
+        if (out.length && !lastUs) {
+          out += "_";
+          lastUs = true;
+        }
+      }
+    }
+    out = out.replace(/^_+|_+$/g, "");
+    return out || "certificate";
+  }
+
+  function defaultVarName() {
+    var slug = slugify(nameEl.value || "certificate");
+    if (kindEl.value === "key") return "vault_nginx_tls_" + slug + "_key";
+    return "nginx_tls_" + slug + "_fullchain";
+  }
+
+  function indentPem(pem) {
+    pem = String(pem || "").replace(/\r\n/g, "\n").trim();
+    if (!pem) return "";
+    return pem.split("\n").map(function (line) { return "  " + line; }).join("\n") + "\n";
+  }
+
+  function validate(pem, kind) {
+    if (!pem.trim()) return "Paste a PEM first.";
+    if (/BEGIN CERTIFICATE REQUEST/i.test(pem)) return "This looks like a CSR. Use the issued certificate or the private key.";
+    if (kind === "fullchain") {
+      if (!/BEGIN CERTIFICATE/i.test(pem)) return "Full chain must contain BEGIN CERTIFICATE.";
+    } else {
+      if (!/BEGIN (RSA |EC )?PRIVATE KEY|BEGIN PRIVATE KEY/i.test(pem)) {
+        return "Private key must contain a PRIVATE KEY PEM header.";
+      }
+    }
+    return "";
+  }
+
+  function convert() {
+    errEl.textContent = "";
+    var pem = pemEl.value;
+    var kind = kindEl.value;
+    var msg = validate(pem, kind);
+    if (msg) {
+      errEl.textContent = msg;
+      outEl.value = "";
+      copyBtn.disabled = true;
+      dlBtn.disabled = true;
+      return;
+    }
+    var varName = (varEl.value || "").trim() || defaultVarName();
+    var comment = kind === "key"
+      ? "# Private key: put into ansible-vault. Do not commit plaintext.\n"
+      : "# Full chain: public; plaintext inventory is fine.\n";
+    var yaml = "---\n" + comment + "\n" + varName + ": |\n" + indentPem(pem);
+    outEl.value = yaml;
+    copyBtn.disabled = false;
+    dlBtn.disabled = false;
+  }
+
+  function downloadText(filename, text) {
+    var blob = new Blob([text], { type: "application/octet-stream" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  document.getElementById("convert").addEventListener("click", convert);
+  pemEl.addEventListener("input", function () {
+    if (outEl.value) convert();
+  });
+  kindEl.addEventListener("change", function () {
+    if (pemEl.value.trim()) convert();
+  });
+  nameEl.addEventListener("input", function () {
+    if (pemEl.value.trim() && !(varEl.value || "").trim()) convert();
+  });
+
+  copyBtn.addEventListener("click", function () {
+    if (!outEl.value) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(outEl.value).then(function () {
+        copyBtn.textContent = "Copied";
+        setTimeout(function () { copyBtn.textContent = "Copy YAML"; }, 1200);
+      });
+    } else {
+      outEl.select();
+      document.execCommand("copy");
+    }
+  });
+
+  dlBtn.addEventListener("click", function () {
+    if (!outEl.value) return;
+    var base = slugify(nameEl.value || "certificate");
+    var suffix = kindEl.value === "key" ? "key" : "fullchain";
+    downloadText(base + "." + suffix + ".yml", outEl.value);
+  });
+
+  document.getElementById("clear").addEventListener("click", function () {
+    pemEl.value = "";
+    outEl.value = "";
+    errEl.textContent = "";
+    copyBtn.disabled = true;
+    dlBtn.disabled = true;
+    pemEl.focus();
+  });
+})();
+  </script>
+</body>
+</html>
