@@ -1,0 +1,265 @@
+{{define "issue.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    <div class="card">
+      <h1>Issue certificate</h1>
+      <p class="muted">Multi-SAN is fine; every name must be allowed for your account.</p>
+      <p class="docs-nav">
+        <strong class="docs-nav-label">Help</strong>
+        <span class="docs-nav-links">
+          <a href="/ui/help/issue-aws">AWS issue steps</a>
+          <a href="/ui/help/issue-le">Let's Encrypt issue steps</a>
+          <a href="/ui/help/csr-aws">CSR shape (CN-only + SAN)</a>
+          <a href="/ui/help/generate-key">Generate-key (no CSR)</a>
+          <a href="/ui/help/api">HTTP API</a>
+        </span>
+      </p>
+      <ul class="help-list muted">
+        <li><strong>Preferred (CSR-in):</strong> you create the key and CSR; paste the CSR below. The bot never sees your private key. Auto-reissue reuses the stored CSR, so the <em>same keypair</em> stays valid; you only refresh the certificate/fullchain on your side.</li>
+        <li><strong>Domains only (no CSR):</strong> tick “I do not have a CSR”. The bot creates a new key, age-encrypts it to <span class="mono">store.key_recipients</span> (config), and export returns <span class="mono">key.pem.age</span>. Decrypt offline with your age identity; the bot cannot decrypt. Each auto-reissue mints a <em>new</em> key (not the same key).</li>
+        <li><strong>Duplicates:</strong> an exact match of the same name set as an already-active certificate is rejected. A shared SAN on a different set is fine (e.g. existing gitlab+registry still allows registry alone, or registry plus other names).</li>
+        <li id="help-ca"><strong>CA:</strong> <span id="help-ca-text">{{if eq .SelectedIssuer "aws"}}AWS ACM ACME - domain must already be VALID (<a href="/ui/help/issue-aws">step-by-step</a>). No DNS-01 challenge or TXT. CSR-in: CN-only subject + SAN (<a href="/ui/help/csr-aws">CSR help</a>).{{else}}Let's Encrypt - publish <span class="mono">_acme-challenge.&lt;name&gt; CNAME …acme.example.com</span> (<a href="/ui/help/issue-le">step-by-step</a>). For names outside your own DNS, enable <em>Externally managed DNS</em> on the allowlist and set External DNS resolvers under Certificate access. CSR-in: use CN-only + SAN (same shape as AWS; <a href="/ui/help/csr-aws">CSR help</a>).{{end}}</span></li>
+      </ul>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+
+      {{if .User.IsAdmin}}
+      <p class="muted">You are admin; any domain is allowed.{{if .AllowedDomains}} Configured allowlists include: {{range $i, $d := .AllowedDomains}}{{if $i}}, {{end}}<span class="tag">{{$d}}</span>{{end}}{{end}}</p>
+      {{else if .AllowedDomains}}
+      <p>You may request: {{range .AllowedDomains}}<span class="tag">{{.}}</span>{{end}}</p>
+      {{else}}
+      <div class="flash warn">No domains are assigned to your account yet. Ask an admin to grant Certificate access.</div>
+      {{end}}
+      {{if not .AWSConfigured}}
+      <div class="flash warn">AWS ACM ACME is not configured on this host (<span class="mono">aws.directory</span> / EAB). Only Let's Encrypt is available until the config provides those secrets.</div>
+      {{end}}
+
+      <form id="issue-form" method="post" action="/ui/issue">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label>Issuer</label>
+        {{if gt (len .AllowedIssuers) 1}}
+        <div class="issuer-picker" role="radiogroup" aria-label="Certificate authority">
+          {{range .AllowedIssuers}}
+          <label class="issuer-card"{{if eq . "aws"}} data-lifetime-label="{{$.AWSLifetimeLabel}}"{{else if eq . "letsencrypt"}} data-lifetime-label="{{$.LELifetimeLabel}}"{{end}}>
+            <input type="radio" name="issuer" class="issuer-radio" value="{{.}}" {{if eq . $.SelectedIssuer}}checked{{end}}>
+            <span class="issuer-card-body">
+              {{if eq . "aws"}}
+              <img class="ca-logo ca-logo-aws issuer-card-logo" src="/static/ca-aws.svg" alt="" width="56" height="35">
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">Amazon ACME</span>
+                <span class="issuer-card-sub muted">AWS ACM</span>
+              </span>
+              {{else if eq . "letsencrypt"}}
+              <img class="ca-logo ca-logo-le issuer-card-logo" src="/static/ca-letsencrypt.svg" alt="" width="28" height="28">
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">Let's Encrypt ACME</span>
+                <span class="issuer-card-sub muted">DNS-01</span>
+              </span>
+              {{else}}
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">{{.}}</span>
+              </span>
+              {{end}}
+            </span>
+          </label>
+          {{end}}
+        </div>
+        {{else if eq (len .AllowedIssuers) 1}}
+        <input type="hidden" name="issuer" value="{{index .AllowedIssuers 0}}">
+        <div class="issuer-picker issuer-picker-single">
+          <div class="issuer-card issuer-card-static"{{if eq (index .AllowedIssuers 0) "aws"}} data-lifetime-label="{{.AWSLifetimeLabel}}"{{else if eq (index .AllowedIssuers 0) "letsencrypt"}} data-lifetime-label="{{.LELifetimeLabel}}"{{end}}>
+            <span class="issuer-card-body">
+              {{if eq (index .AllowedIssuers 0) "aws"}}
+              <img class="ca-logo ca-logo-aws issuer-card-logo" src="/static/ca-aws.svg" alt="" width="56" height="35">
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">Amazon ACME</span>
+                <span class="issuer-card-sub muted">only issuer for your account</span>
+              </span>
+              {{else if eq (index .AllowedIssuers 0) "letsencrypt"}}
+              <img class="ca-logo ca-logo-le issuer-card-logo" src="/static/ca-letsencrypt.svg" alt="" width="28" height="28">
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">Let's Encrypt ACME</span>
+                <span class="issuer-card-sub muted">only issuer for your account</span>
+              </span>
+              {{else}}
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">{{index .AllowedIssuers 0}}</span>
+                <span class="issuer-card-sub muted">only issuer for your account</span>
+              </span>
+              {{end}}
+            </span>
+          </div>
+        </div>
+        {{else}}
+        <input type="hidden" name="issuer" value="letsencrypt">
+        <div class="issuer-picker issuer-picker-single">
+          <div class="issuer-card issuer-card-static" data-lifetime-label="{{.LELifetimeLabel}}">
+            <span class="issuer-card-body">
+              <img class="ca-logo ca-logo-le issuer-card-logo" src="/static/ca-letsencrypt.svg" alt="" width="28" height="28">
+              <span class="issuer-card-text">
+                <span class="issuer-card-title">Let's Encrypt ACME</span>
+              </span>
+            </span>
+          </div>
+        </div>
+        {{end}}
+        <label>CSR PEM</label>
+        <p class="muted">Paste a certificate request. Domains come from the CSR; your private key stays with you (not stored on the bot).</p>
+        <p id="csr-aws-san-hint" class="muted" {{if ne .SelectedIssuer "aws"}}hidden{{end}}>Recommended for both CAs; <strong>required for AWS</strong>: <span class="mono">subjectAltName</span> DNS + <strong>CN-only</strong> subject (no <span class="mono">C=</span>/<span class="mono">O=</span>/…). Otherwise AWS is rejected immediately - you will not see the Amazon wait screen. <a href="/ui/help/csr-aws">Full CSR help</a>.</p>
+        <textarea name="csr" id="csr-textarea" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="no-csr-toggle" name="no_csr" value="1">
+          I do not have a CSR (bot will generate a new key)
+        </label>
+        <p class="muted">Only for generate-key. Each auto-reissue creates a <em>new</em> key: export and decrypt <span class="mono">key.pem.age</span> with your age identity every time.
+          Other bots can pass their <span class="mono">age1…</span> public key via API, or use CSR-in instead.
+          <a href="/ui/help/generate-key">Generate-key / API help</a>.</p>
+
+        <div id="domains-section" hidden>
+          <label>Domains (one per line)</label>
+          <textarea name="domains" id="domains-textarea" placeholder="gitlab.example.com&#10;registry.example.com"></textarea>
+        </div>
+
+        <div id="age-section" hidden>
+          <label class="checkbox-row">
+            <input type="checkbox" id="age-custom-toggle">
+            Use custom age recipients for this issue
+          </label>
+          <p class="muted">By default, generate-key seals to <span class="mono">store.key_recipients</span> from config (config). Tick only if you need different <span class="mono">age1…</span> keys for this request.</p>
+          <div id="age-custom-fields" hidden>
+            <label>Age recipients (one <span class="mono">age1…</span> public key per line)</label>
+            {{if .AgeRecipients}}
+            <div class="copybox age-recipient-copy">
+              <code id="age-recipient-default" class="copybox-value">{{.AgeRecipients}}</code>
+              <button type="button" class="copybox-btn" data-copy-target="age-recipient-default" title="Copy age recipient" aria-label="Copy age recipient">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+            </div>
+            <p class="muted">Config default above - paste into the box or replace as needed.</p>
+            {{end}}
+            <textarea name="age_recipients" id="age-recipients" placeholder="age1…" rows="3"></textarea>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="issue-btn" class="btn" type="submit" {{if and (not .User.IsAdmin) (not .AllowedDomains)}}disabled{{end}}>Issue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="issue-busy" class="busy-overlay" hidden>
+    <div class="busy-panel">
+      <div class="spinner" aria-hidden="true"></div>
+      <p><strong>Requesting certificate…</strong></p>
+      <p id="busy-hint" class="muted">{{if eq .SelectedIssuer "aws"}}Talking to Amazon ACM ACME. This page will update when the request succeeds or fails.{{else}}DNS-01 can take a minute or two. This page will update when the request succeeds or fails.{{end}}</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var form = document.getElementById("issue-form");
+      var busy = document.getElementById("issue-busy");
+      var btn = document.getElementById("issue-btn");
+      var helpText = document.getElementById("help-ca-text");
+      var busyHint = document.getElementById("busy-hint");
+      var sanHint = document.getElementById("csr-aws-san-hint");
+      var ageToggle = document.getElementById("age-custom-toggle");
+      var ageFields = document.getElementById("age-custom-fields");
+      var ageText = document.getElementById("age-recipients");
+      var ageDefault = document.getElementById("age-recipient-default");
+      var csrText = document.getElementById("csr-textarea");
+      var domainsSection = document.getElementById("domains-section");
+      var domainsText = document.getElementById("domains-textarea");
+      var ageSection = document.getElementById("age-section");
+      var noCsrToggle = document.getElementById("no-csr-toggle");
+      var issuerRadios = form ? form.querySelectorAll('input[name="issuer"]') : [];
+
+      var helpLE = 'Let\'s Encrypt - publish <span class="mono">_acme-challenge.&lt;name&gt; CNAME …acme.example.com</span> (<a href="/ui/help/issue-le">step-by-step</a>). For names outside your own DNS, enable <em>Externally managed DNS</em> on the allowlist and set External DNS resolvers under Certificate access. CSR-in: use CN-only + SAN (same shape as AWS; <a href="/ui/help/csr-aws">CSR help</a>).';
+      var helpAWS = 'AWS ACM ACME - domain must already be VALID (<a href="/ui/help/issue-aws">step-by-step</a>). No DNS-01 challenge or TXT. CSR-in: CN-only subject + SAN (<a href="/ui/help/csr-aws">CSR help</a>).';
+      var busyLE = 'DNS-01 can take a minute or two. This page will update when the request succeeds or fails.';
+      var busyAWS = 'Talking to Amazon ACM ACME. This page will update when the request succeeds or fails.';
+
+      function issuerValue() {
+        for (var i = 0; i < issuerRadios.length; i++) {
+          if (issuerRadios[i].type === "hidden") return (issuerRadios[i].value || "aws").toLowerCase();
+          if (issuerRadios[i].checked) return (issuerRadios[i].value || "aws").toLowerCase();
+        }
+        return "aws";
+      }
+
+      function syncIssuerHelp() {
+        var aws = issuerValue() === "aws";
+        if (helpText) helpText.innerHTML = aws ? helpAWS : helpLE;
+        if (busyHint) busyHint.textContent = aws ? busyAWS : busyLE;
+        if (sanHint) sanHint.hidden = !aws;
+      }
+
+      function syncAgeFields() {
+        var on = ageToggle && ageToggle.checked;
+        if (ageFields) ageFields.hidden = !on;
+        if (!on && ageText) ageText.value = "";
+        if (on && ageText && !ageText.value.trim() && ageDefault) {
+          ageText.value = ageDefault.textContent.trim();
+        }
+      }
+
+      function syncIssueMode() {
+        var genKey = noCsrToggle && noCsrToggle.checked;
+        if (domainsSection) domainsSection.hidden = !genKey;
+        if (ageSection) ageSection.hidden = !genKey;
+        if (csrText) {
+          csrText.disabled = !!genKey;
+          if (genKey) csrText.value = "";
+        }
+        if (!genKey) {
+          if (domainsText) domainsText.value = "";
+          if (ageToggle) ageToggle.checked = false;
+          syncAgeFields();
+        }
+      }
+
+      for (var r = 0; r < issuerRadios.length; r++) {
+        if (issuerRadios[r].type === "radio") {
+          issuerRadios[r].addEventListener("change", syncIssuerHelp);
+        }
+      }
+      if (ageToggle) {
+        ageToggle.addEventListener("change", syncAgeFields);
+      }
+      if (noCsrToggle) {
+        noCsrToggle.addEventListener("change", syncIssueMode);
+      }
+      syncIssuerHelp();
+      syncAgeFields();
+      syncIssueMode();
+
+      if (!form || !busy) return;
+      form.addEventListener("submit", function () {
+        if (btn && btn.disabled) return;
+        syncIssuerHelp();
+        if (ageToggle && !ageToggle.checked && ageText) {
+          ageText.value = "";
+        }
+        busy.hidden = false;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Working…";
+        }
+      });
+    })();
+  </script>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

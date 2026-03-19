@@ -1,0 +1,69 @@
+{{define "certs.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap wrap-wide">
+    {{template "topnav" .}}
+    <div class="card">
+      <h1>Certificates</h1>
+      <p class="muted">{{if .User.IsAdmin}}All certificates.{{else}}Certificates covered by your assigned allowlists.{{end}} Notify contacts come from Certificate access allowlists (default: the config <span class="mono">email</span>).</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      {{if not .Certs}}
+      <p class="muted">No certificates yet.</p>
+      {{else}}
+      <table class="certs-table">
+        <thead><tr><th>Domains</th><th>Alias</th><th>CA</th><th>Key</th><th>Requested by</th><th>Notify</th><th>Issued</th><th>Expires</th><th>Auto-reissue</th><th></th></tr></thead>
+        <tbody>
+        {{range .Certs}}
+          <tr>
+            <td class="domains-cell">
+              <div class="domain-line">{{range .DomainsTop}}<span class="tag">{{.}}</span>{{end}}</div>
+              {{if .DomainsMore}}<div class="domain-line">{{range .DomainsMore}}<span class="tag">{{.}}</span>{{end}}</div>{{end}}
+              {{if .Notes}}<div class="muted" style="margin-top:0.35rem;white-space:pre-wrap;max-width:28rem;overflow:hidden;text-overflow:ellipsis">{{.Notes}}</div>{{end}}
+            </td>
+            <td>
+              {{if .Alias}}
+              <button type="button" class="alias-copy" data-copy="{{.Alias}}" title="Copy alias" aria-label="Copy alias {{.Alias}}">
+                <span class="mono alias-copy-text">{{.Alias}}</span>
+                <span class="copybox-icon" aria-hidden="true"></span>
+              </button>
+              {{else}}<span class="muted">-</span>{{end}}
+            </td>
+            <td class="ca-cell">
+              {{if eq .CA "aws"}}
+              <span class="ca-logo-wrap" data-ca-label="Amazon ACME" tabindex="0">
+                <img class="ca-logo ca-logo-aws" src="/static/ca-aws.svg" alt="Amazon ACME" width="56" height="35">
+              </span>
+              {{else if or (eq .CA "letsencrypt") (not .CA)}}
+              <span class="ca-logo-wrap" data-ca-label="Let's Encrypt ACME{{if .ACMEEnv}} ({{.ACMEEnv}}){{end}}" tabindex="0">
+                <img class="ca-logo ca-logo-le" src="/static/ca-letsencrypt.svg" alt="Let's Encrypt ACME" width="28" height="28">
+                {{if .ACMEEnv}}<span class="muted ca-env">{{.ACMEEnv}}</span>{{end}}
+              </span>
+              {{else}}
+              <span class="tag">{{.CA}}</span>
+              {{end}}
+            </td>
+            <td class="key-cell">{{if .HasKey}}acme-bot{{else}}signed CSR{{end}}</td>
+            <td>{{if .RequestedBy}}{{.RequestedBy}}{{else}}<span class="muted">-</span>{{end}}</td>
+            <td class="mono notify-cell">{{range $i, $e := .NotifyEmails}}{{if $i}}<br>{{end}}{{$e}}{{else}}<span class="muted">-</span>{{end}}</td>
+            <td class="date-cell">{{.IssuedAt.UTC.Format "2006-01-02 15:04"}}</td>
+            <td class="date-cell">{{.ExpiresAt.UTC.Format "2006-01-02 15:04"}}</td>
+            <td class="date-cell date-cell-reissue">{{if or (eq .AutoReissue "Off") (eq .AutoReissue "no CSR") (eq .AutoReissue "Disabled") (eq .AutoReissue "-")}}<span class="muted">{{.AutoReissue}}</span>{{else}}{{.AutoReissue}}{{end}}</td>
+            <td class="view-cell"><a href="/ui/certs/{{.ID}}">View</a></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{end}}
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,133 @@
+{{define "admin_users.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Users</h1>
+      <p class="muted">Directory users appear after their first AD sign-in. <strong>Disable</strong> blocks login and keeps role/allowlists. <strong>Delete</strong> removes the local record only (not AD); an AD user may reappear on next sign-in. The builtin local <span class="mono">admin</span> account cannot be deleted, demoted, or disabled. You cannot delete yourself or the last remaining admin.</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      {{if .AllowLocalUserCreate}}
+      <h2>Add local user</h2>
+      <form method="post" action="/ui/admin/users">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="create">
+        <div class="row">
+          <div>
+            <label>Username</label>
+            <input type="text" name="username" required>
+          </div>
+          <div>
+            <label>Password</label>
+            <input type="password" name="password" required>
+          </div>
+        </div>
+        <label>Role</label>
+        <select name="role">
+          <option value="user">user</option>
+          <option value="admin">admin</option>
+        </select>
+        <div class="actions"><button class="btn" type="submit">Add user</button></div>
+      </form>
+      {{else}}
+      <p class="muted">Local account creation is disabled. Start with <span class="mono">-allow-local-user-create</span> or set <span class="mono">ui.allow_local_user_create: true</span> in config.</p>
+      {{end}}
+      <div class="section">
+        <h2>Accounts</h2>
+        <table>
+          <thead><tr><th>User</th><th>Source</th><th>Role</th><th>Certificate access</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {{range .Users}}
+            {{$uname := .Username}}
+            <tr>
+              <td>{{.Username}}</td>
+              <td>{{if eq .Source "ad"}}directory{{else}}local{{end}}</td>
+              <td>
+                {{$isSelf := eq .Username $.User.Username}}
+                {{$localAdminLocked := and (eq .Role "admin") (ne .Source "ad")}}
+                {{$builtinAdmin := and (eq .Username "admin") (ne .Source "ad")}}
+                {{if or $isSelf $localAdminLocked}}
+                <span class="mono">{{.Role}}</span>
+                {{if $isSelf}}<span class="muted"> (you)</span>{{else if $builtinAdmin}}<span class="muted"> (builtin)</span>{{else if $localAdminLocked}}<span class="muted"> (local)</span>{{end}}
+                {{else}}
+                <form method="post" action="/ui/admin/users" style="display:inline">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="action" value="role">
+                  <input type="hidden" name="username" value="{{.Username}}">
+                  <select name="role" onchange="this.form.submit()">
+                    <option value="user" {{if eq .Role "user"}}selected{{end}}>user</option>
+                    <option value="admin" {{if eq .Role "admin"}}selected{{end}}>admin</option>
+                  </select>
+                </form>
+                {{end}}
+              </td>
+              <td>
+                {{if eq .Role "admin"}}
+                <span class="muted">all allowlists</span>
+                {{else if not $.Zones}}
+                <span class="muted">no allowlists yet; create under Certificate access</span>
+                {{else}}
+                <form method="post" action="/ui/admin/users">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="action" value="zones">
+                  <input type="hidden" name="username" value="{{.Username}}">
+                  <div class="zone-checks">
+                    {{range $.Zones}}
+                    <label class="check">
+                      <input type="checkbox" name="zone_ids" value="{{.ID}}" {{if index (index $.UserZones $uname) .ID}}checked{{end}}>
+                      <span>{{.ID}}</span>
+                    </label>
+                    {{end}}
+                  </div>
+                  <button class="btn secondary" type="submit">Save access</button>
+                </form>
+                {{end}}
+              </td>
+              <td>{{if .Disabled}}disabled{{else}}active{{end}}</td>
+              <td>
+                {{if not $isSelf}}
+                  {{if or .Disabled (not $localAdminLocked)}}
+                  <form method="post" action="/ui/admin/users" style="display:inline">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="action" value="toggle">
+                    <input type="hidden" name="username" value="{{.Username}}">
+                    <input type="hidden" name="disabled" value="{{if .Disabled}}false{{else}}true{{end}}">
+                    <button class="btn secondary" type="submit">{{if .Disabled}}Enable{{else}}Disable{{end}}</button>
+                  </form>
+                  {{end}}
+                  {{$isLastAdmin := and (eq .Role "admin") (not .Disabled) (le $.AdminCount 1)}}
+                  {{if $builtinAdmin}}
+                  <span class="muted">builtin admin</span>
+                  {{else if not $isLastAdmin}}
+                  <form method="post" action="/ui/admin/users" style="display:inline" data-confirm="Delete {{.Username}} from acme-bot? {{if eq .Source "ad"}}This does not remove them from Active Directory; they may reappear on next AD sign-in. {{end}}This cannot be undone.">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="username" value="{{.Username}}">
+                    <button class="btn danger" type="submit">Delete</button>
+                  </form>
+                  {{else}}
+                  <span class="muted">last admin</span>
+                  {{end}}
+                {{else}}
+                <span class="muted">-</span>
+                {{end}}
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

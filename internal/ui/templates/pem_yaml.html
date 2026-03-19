@@ -1,0 +1,35 @@
+{{define "pem_yaml.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    <div class="card">
+      <h1>PEM to YAML</h1>
+      <p class="muted">Client-side converter for Ansible <span class="mono">|</span> blocks (2-space indent). The PEM is converted in the browser only; acme-bot does not receive or store it. For private keys, download the standalone page and open it offline.</p>
+
+      <div class="actions" style="margin: 0.85rem 0 1rem; display:flex; flex-wrap:wrap; gap:0.55rem;">
+        <a class="btn" href="/static/pem-to-yaml.html" download="acme-bot-pem-to-yaml.html">Download standalone page</a>
+        <a class="btn secondary" href="/static/pem-to-yaml.html" target="_blank" rel="noopener">Open in new tab</a>
+      </div>
+
+      <p class="muted">Fullchain export from a certificate page already has a <strong>YAML</strong> download. This tool is for PEMs you already have locally (especially keys you never upload here).</p>
+
+      <iframe
+        class="pem-yaml-frame"
+        title="PEM to YAML converter"
+        src="/static/pem-to-yaml.html"
+        loading="lazy"
+        referrerpolicy="no-referrer"></iframe>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

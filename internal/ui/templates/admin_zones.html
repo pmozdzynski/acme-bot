@@ -1,0 +1,139 @@
+{{define "admin_zones.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Certificate access</h1>
+      <p class="muted">Allowlists of certificate names (SANs). Assign them to people under Users, or list local users / AD groups here. Notification emails for later alerts are set per allowlist (default: the config <span class="mono">email</span>). Per-allowlist <strong>issuers</strong> limit Let's Encrypt vs AWS ACM ACME.{{if .CanBrowseDirectory}} Use <a href="/ui/admin/directory-browse">Directory browse</a> to find and copy group CN/DN values.{{end}}</p>
+      <p class="muted">DNS: for names in your own DNS, publish <span class="mono">_acme-challenge</span> CNAMEs in the parent zone. For names at an external registrar, tick <em>Externally managed DNS</em> below and set External DNS resolvers. Names under <span class="mono">acme.example.com</span> need no CNAME (TXT is written here via TSIG).</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      {{if not .AWSConfigured}}
+      <div class="flash warn">AWS is not configured in <span class="mono">config.yaml</span> (<span class="mono">aws.directory</span> / EAB). You can still mark allowlists for AWS; Issue will hide AWS until secrets are present.</div>
+      {{end}}
+
+      <div class="section">
+        <h2>Global default issuer</h2>
+        <p class="muted">Used when Issue / API omit <span class="mono">issuer</span> and no matching allowlist sets its own default. Config.yaml fallback: <span class="mono">{{.ConfigDefaultIssuer}}</span>.</p>
+        <form method="post" action="/ui/admin/zones">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="action" value="save_issuer_settings">
+          <label>Default issuer</label>
+          <select name="global_default_issuer">
+            <option value="" {{if not .IssuerSettings.DefaultIssuer}}selected{{end}}>Use config.yaml ({{.ConfigDefaultIssuer}})</option>
+            <option value="letsencrypt" {{if eq .IssuerSettings.DefaultIssuer "letsencrypt"}}selected{{end}}>Let's Encrypt</option>
+            <option value="aws" {{if eq .IssuerSettings.DefaultIssuer "aws"}}selected{{end}}>AWS ACM ACME</option>
+          </select>
+          <div class="actions"><button class="btn" type="submit">Save default</button></div>
+        </form>
+      </div>
+
+      {{if .EditZone}}
+      <h2>Edit allowlist</h2>
+      {{else}}
+      <h2>Create allowlist</h2>
+      {{end}}
+      <form method="post" action="/ui/admin/zones">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="save">
+        <label>Name</label>
+        {{if .EditZone}}
+        <input type="text" name="id" value="{{.EditZone.ID}}" readonly>
+        <p class="muted">Name cannot be changed; delete and recreate if you need a new id.</p>
+        {{else}}
+        <input type="text" name="id" required placeholder="gitlab">
+        {{end}}
+        <input type="hidden" name="label" value="{{if .EditZone}}{{.EditZone.Label}}{{end}}">
+        <label>Allowed domains / SANs (one per line)</label>
+        <textarea name="domains" required placeholder="gitlab.example.com&#10;registry.example.com">{{if .EditZone}}{{range $i, $d := .EditZone.Domains}}{{if $i}}
+{{end}}{{$d}}{{end}}{{end}}</textarea>
+        <label>Local users who may request these (one username per line)</label>
+        <textarea name="local_users" placeholder="alice">{{if .EditZone}}{{range $i, $u := .EditZone.Requesters.LocalUsers}}{{if $i}}
+{{end}}{{$u}}{{end}}{{end}}</textarea>
+        <label>AD/LDAP groups who may request these (CN or DN, one per line)</label>
+        <textarea name="ad_groups" placeholder="GITLAB-OPS">{{if .EditZone}}{{range $i, $g := .EditZone.Requesters.ADGroups}}{{if $i}}
+{{end}}{{$g}}{{end}}{{end}}</textarea>
+        <label>Admin notes (optional)</label>
+        <textarea name="notes" rows="3" placeholder="e.g. TICKET-1234&#10;External contact: vendor@example.com / +1 555 0100&#10;shared gitlab + registry cert">{{if .EditZone}}{{.EditZone.Notes}}{{end}}</textarea>
+        <p class="muted">Freeform ops notes for this allowlist (Ticket refs, external contacts). Separate from notification emails below.</p>
+        <label>Notification emails (one per line)</label>
+        <textarea name="notify_emails" placeholder="hostmaster@example.com&#10;team@example.com">{{if .EditZone}}{{range $i, $e := .EditZone.NotifyEmails}}{{if $i}}
+{{end}}{{$e}}{{end}}{{end}}</textarea>
+        <p class="muted">Used for later certificate notifications. Leave empty to use the config <span class="mono">email</span>. Not required on Issue or API.</p>
+        <label>Allowed issuers</label>
+        <label class="check">
+          <input type="checkbox" name="issuer_letsencrypt" value="1" {{if index .EditZoneIssuers "letsencrypt"}}checked{{end}}>
+          Let's Encrypt
+        </label>
+        <label class="check">
+          <input type="checkbox" name="issuer_aws" value="1" {{if index .EditZoneIssuers "aws"}}checked{{end}}>
+          AWS ACM ACME
+        </label>
+        <label>Default issuer for this allowlist (optional)</label>
+        <select name="default_issuer">
+          <option value="" {{if or (not .EditZone) (not .EditZone.DefaultIssuer)}}selected{{end}}>Use global / config default</option>
+          <option value="letsencrypt" {{if and .EditZone (eq .EditZone.DefaultIssuer "letsencrypt")}}selected{{end}}>Let's Encrypt</option>
+          <option value="aws" {{if and .EditZone (eq .EditZone.DefaultIssuer "aws")}}selected{{end}}>AWS ACM ACME</option>
+        </select>
+        <p class="muted">Profile default applies when Issue/API omit issuer and the requested names match this allowlist.</p>
+        <label class="check">
+          <input type="checkbox" name="external_dns" value="1" {{if and .EditZone .EditZone.ExternalDNS}}checked{{end}}>
+          Externally managed DNS (challenge CNAME at registrar; verify via External DNS resolvers below, not ACME BIND)
+        </label>
+        <div class="actions">
+          <button class="btn" type="submit">{{if .EditZone}}Update{{else}}Create{{end}}</button>
+          {{if .EditZone}}<a class="btn secondary" href="/ui/admin/zones">Cancel</a>{{end}}
+        </div>
+      </form>
+
+      <div class="section">
+        <h2>External DNS resolvers</h2>
+        <p class="muted">Recursive DNS used only for CNAME pre-checks on allowlists marked <em>Externally managed DNS</em> (e.g. internal resolvers <span class="mono">192.0.2.53</span>). Leave empty to fall back to the container <span class="mono">/etc/resolv.conf</span>. Does not change Podman networking or ACME BIND update targets.</p>
+        <form method="post" action="/ui/admin/zones">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="action" value="save_dns_check">
+          <label>Nameservers (one IP or host:port per line)</label>
+          <textarea name="external_resolvers" placeholder="192.0.2.53&#10;192.0.2.54">{{range $i, $r := .DNSCheck.ExternalResolvers}}{{if $i}}
+{{end}}{{$r}}{{end}}</textarea>
+          <div class="actions"><button class="btn" type="submit">Save resolvers</button></div>
+        </form>
+      </div>
+
+      <div class="section">
+        <h2>Allowlists</h2>
+        {{if not .Zones}}<p class="muted">None yet.</p>{{end}}
+        {{range .Zones}}
+        <div class="card" style="box-shadow:none">
+          <strong>{{.ID}}</strong>{{if .ExternalDNS}} <span class="tag">external DNS</span>{{end}}
+          <div>{{range .Domains}}<span class="tag">{{.}}</span>{{end}}</div>
+          <p class="muted">Issuers: {{if .Issuers}}{{range $i, $iss := .Issuers}}{{if $i}}, {{end}}<span class="tag">{{$iss}}</span>{{end}}{{else}}<span class="tag">letsencrypt</span> <span class="tag">aws</span> <span class="muted">(default both)</span>{{end}}{{if .DefaultIssuer}} · default <span class="mono">{{.DefaultIssuer}}</span>{{end}}</p>
+          <p class="muted">Local users: {{if .Requesters.LocalUsers}}{{range .Requesters.LocalUsers}}{{.}} {{end}}{{else}}none{{end}}</p>
+          <p class="muted">AD groups: {{if .Requesters.ADGroups}}{{range .Requesters.ADGroups}}{{.}} {{end}}{{else}}none{{end}}</p>
+          <p class="muted">Notify: {{if .NotifyEmails}}{{range $i, $e := .NotifyEmails}}{{if $i}}, {{end}}<span class="mono">{{$e}}</span>{{end}}{{else}}config <span class="mono">email</span> <span class="muted">(default)</span>{{end}}</p>
+          {{if .Notes}}<p class="muted" style="white-space:pre-wrap">Notes: {{.Notes}}</p>{{end}}
+          <div class="actions">
+            <a class="btn secondary" href="/ui/admin/zones?edit={{.ID}}">Edit</a>
+            <form method="post" action="/ui/admin/zones" style="display:inline" data-confirm="Delete allowlist {{.ID}}?">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <button class="btn danger" type="submit">Delete</button>
+            </form>
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

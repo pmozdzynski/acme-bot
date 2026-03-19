@@ -1,0 +1,39 @@
+{{define "topnav"}}
+{{if .User}}
+<div class="top">
+  <div class="brand">acme-bot</div>
+  <nav class="nav">
+    <a href="/ui/" class="{{if eq .Nav "certs"}}active{{end}}">Certificates</a>
+    <a href="/ui/issue" class="{{if eq .Nav "issue"}}active{{end}}">Issue certificate</a>
+    <a href="/ui/pem-yaml" class="{{if eq .Nav "pem-yaml"}}active{{end}}">PEM to YAML</a>
+    {{if .User.IsAdmin}}
+    <a href="/ui/admin/users" class="{{if eq .Nav "admin"}}active{{end}}">Admin</a>
+    {{end}}
+    <span class="meta">{{.User.Username}} ({{.User.Role}})</span>
+    <form method="post" action="/logout" style="display:inline">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="btn secondary" type="submit">Log out</button>
+    </form>
+  </nav>
+</div>
+{{end}}
+{{end}}
+
+{{define "admin_tabs"}}
+<nav class="tabs">
+  <a href="/ui/admin/users" class="{{if eq .AdminTab "users"}}active{{end}}">Users</a>
+  <a href="/ui/admin/zones" class="{{if eq .AdminTab "zones"}}active{{end}}">Certificate access</a>
+  <a href="/ui/admin/tokens" class="{{if eq .AdminTab "tokens"}}active{{end}}">API tokens</a>
+  <a href="/ui/admin/events" class="{{if eq .AdminTab "events"}}active{{end}}">Events</a>
+  <a href="/ui/admin/renewal" class="{{if eq .AdminTab "renew"}}active{{end}}">Renewal</a>
+  <a href="/ui/admin/notifications" class="{{if eq .AdminTab "notifications"}}active{{end}}">Notifications</a>
+  <a href="/ui/admin/directory" class="{{if eq .AdminTab "directory"}}active{{end}}">Directory</a>
+  {{if .CanBrowseDirectory}}
+  <a href="/ui/admin/directory-browse" class="{{if eq .AdminTab "browse"}}active{{end}}">Directory browse</a>
+  {{end}}
+</nav>
+{{end}}
+
+{{define "foot"}}
+<script src="/static/app.js" defer></script>
+{{end}}

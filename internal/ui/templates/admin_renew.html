@@ -1,0 +1,37 @@
+{{define "admin_renew.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Renewal</h1>
+      <p class="muted">Auto-reissue for generate-key certs (age-sealed key) and CSR-in certs (stored CSR reused; caller keeps the private key). The worker runs on the interval from <span class="mono">config.yaml</span> (<span class="mono">renew.interval</span>, default 1h).</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+
+      <form method="post" action="/ui/admin/renewal">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="save">
+        <label class="check">
+          <input type="checkbox" name="enabled" value="1" {{if .Renew.Enabled}}checked{{end}}>
+          Enable automatic reissue
+        </label>
+        <label>Renew before expiry</label>
+        <input type="text" name="letsencrypt_before" value="{{.Renew.LetsEncryptBefore}}" placeholder="14d">
+        <p class="muted">When remaining lifetime is at or below this window, the bot issues a new cert and removes the old local copy (does not revoke at Let's Encrypt). <strong>Default is 14 days</strong> (<span class="mono">14d</span> / <span class="mono">336h</span>).</p>
+        <p class="muted">Testing: Auto-reissue time on Certificates is <span class="mono">expires - this window</span>. For a ~90-day cert to become due within about an hour, set roughly <span class="mono">2159h</span> (or <span class="mono">2160h</span> for immediate). The worker only checks every <span class="mono">renew.interval</span> (default 1h), so due-now certs are picked up on the next tick.</p>
+        <div class="actions"><button class="btn" type="submit">Save</button></div>
+      </form>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

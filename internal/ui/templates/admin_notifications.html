@@ -1,0 +1,67 @@
+{{define "admin_notifications.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Notifications</h1>
+      <p class="muted">
+        Email certificate contacts (from Certificate access allowlists) via
+        an HTTP mail relay when a cert is near expiry (13 / 7 / 1 days),
+        after successful renew/re-issue, and on every 3rd consecutive auto-renew failure.
+        The token is stored globally for all notifications.
+      </p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+
+      <form method="post" action="/ui/admin/notifications">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="check">
+          <input type="checkbox" name="enabled" value="1" {{if .Email.Enabled}}checked{{end}}>
+          Enable email notifications
+        </label>
+
+        <label>API URL</label>
+        <input type="url" name="api_url" value="{{.Email.APIURL}}" placeholder="https://mail-relay.example.com/email">
+
+        <label>From</label>
+        <input type="text" name="from" value="{{.Email.From}}" placeholder="acme-bot &lt;noreply@example.com&gt;">
+        <p class="muted">Must be an allowed sender domain on the relay (e.g. <span class="mono">@example.com</span>).</p>
+
+        <label>Public base URL (optional)</label>
+        <input type="url" name="public_base_url" value="{{.Email.PublicBaseURL}}" placeholder="https://acme-bot.example.com">
+        <p class="muted">Used to build absolute links in emails (e.g. cert detail / export). Leave blank to include path-only links.</p>
+
+        <label>X-Server-Token {{if .EmailTokenSet}}<span class="muted">(leave blank to keep current)</span>{{end}}</label>
+        <input type="password" name="server_token" autocomplete="new-password" placeholder="{{if .EmailTokenSet}}••••••••{{else}}relay token{{end}}">
+
+        <div class="actions" style="margin-top:1rem">
+          <button class="btn" type="submit" name="action" value="save">Save</button>
+        </div>
+      </form>
+
+      <div class="section">
+        <h2>Send test</h2>
+        <form method="post" action="/ui/admin/notifications">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="action" value="test">
+          <label>Recipient</label>
+          <input type="email" name="test_to" value="{{.TestTo}}" placeholder="you@example.com" required>
+          <div class="actions">
+            <button class="btn secondary" type="submit">Send test email</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

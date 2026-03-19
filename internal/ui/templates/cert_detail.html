@@ -1,0 +1,271 @@
+{{define "cert_detail.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    <div class="card">
+      <h1>Certificate</h1>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      <p><span class="muted">ID</span> <span class="mono">{{.Cert.ID}}</span></p>
+      <p class="alias-detail">
+        <span class="muted">Alias</span>
+        {{if .Cert.Alias}}
+        <button type="button" class="alias-copy" data-copy="{{.Cert.Alias}}" title="Copy alias" aria-label="Copy alias {{.Cert.Alias}}">
+          <span class="mono alias-copy-text">{{.Cert.Alias}}</span>
+          <span class="copybox-icon" aria-hidden="true"></span>
+        </button>
+        {{else}}<span class="muted">-</span>{{end}}
+        <span class="muted">(short API id; kept on auto-reissue)</span>
+      </p>
+      <p>{{range .Cert.Domains}}<span class="tag">{{.}}</span>{{end}}</p>
+      <p class="muted cert-meta">
+        Issued {{.Cert.IssuedAt.UTC.Format "2006-01-02 15:04"}} UTC
+        · Expires {{.Cert.ExpiresAt.UTC.Format "2006-01-02 15:04"}} UTC
+        ·
+        {{if eq .Cert.CA "aws"}}
+        <span class="ca-logo-wrap ca-logo-inline" data-ca-label="Amazon ACME" tabindex="0">
+          <img class="ca-logo ca-logo-aws" src="/static/ca-aws.svg" alt="Amazon ACME" width="44" height="28">
+        </span>
+        {{else if or (eq .Cert.CA "letsencrypt") (not .Cert.CA)}}
+        <span class="ca-logo-wrap ca-logo-inline" data-ca-label="Let's Encrypt ACME{{if .Cert.ACMEEnv}} ({{.Cert.ACMEEnv}}){{end}}" tabindex="0">
+          <img class="ca-logo ca-logo-le" src="/static/ca-letsencrypt.svg" alt="Let's Encrypt ACME" width="22" height="22">
+          {{if .Cert.ACMEEnv}}<span class="ca-env">{{.Cert.ACMEEnv}}</span>{{end}}
+        </span>
+        {{else}}
+        <span class="tag">{{.Cert.CA}}</span>
+        {{end}}
+        {{if .Cert.RequestedBy}} · by {{.Cert.RequestedBy}}{{end}}
+        · {{if .Cert.HasKey}}acme-bot (age-sealed){{else}}signed CSR (private key not stored){{end}}
+      </p>
+      <p>
+        <span class="muted">Notify</span>
+        {{range $i, $e := .NotifyEmails}}{{if $i}}, {{end}}<span class="mono">{{$e}}</span>{{else}}config <span class="mono">email</span>{{end}}
+        <span class="muted">(from Certificate access allowlists)</span>
+      </p>
+      {{if or .Cert.Notes .User.IsAdmin}}
+      <div class="section" style="margin-top:0.75rem;margin-bottom:0.75rem">
+        <h2>Admin notes</h2>
+        {{if .User.IsAdmin}}
+        <form method="post" action="/ui/certs/{{.Cert.ID}}/notes">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label class="muted">Ticket refs, external contacts, operational context (kept across reissue)</label>
+          <textarea name="notes" rows="4" placeholder="e.g. TICKET-1234&#10;Vendor: ops@example.com / +1 555 0100">{{.Cert.Notes}}</textarea>
+          <div class="actions"><button class="btn secondary" type="submit">Save notes</button></div>
+        </form>
+        {{else}}
+        <pre class="mono" style="white-space:pre-wrap;margin:0">{{.Cert.Notes}}</pre>
+        {{end}}
+      </div>
+      {{end}}
+      <p>
+        <span class="muted">Auto-reissue</span>
+        {{if or (eq .AutoReissue "Off") (eq .AutoReissue "no CSR") (eq .AutoReissue "Disabled") (eq .AutoReissue "-")}}
+        <span class="muted">{{.AutoReissue}}</span>
+        {{else}}
+        <span class="mono">{{.AutoReissue}}</span>
+        {{end}}
+        <span class="muted">(Expires - Admin renew-before)</span>
+      </p>
+      {{if or .Cert.HasKey .Cert.HasCSR}}
+      <form method="post" action="/ui/certs/{{.Cert.ID}}/renew" class="renew-toggle">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="check">
+          <input type="checkbox" name="auto_reissue" value="1" {{if not .Cert.SkipRenew}}checked{{end}}>
+          Allow automatic reissue for this certificate
+        </label>
+        <p class="muted">{{if .Cert.HasCSR}}CSR-in: reissue reuses the stored CSR; your private key stays with you. {{else if .Cert.HasKey}}Generate-key: each auto-reissue mints a <em>new</em> key (bot cannot decrypt the old one). Export and decrypt <span class="mono">key.pem.age</span>, then redeploy key + fullchain. {{end}}Uncheck to keep this cert until expiry (or manual revoke/delete). Global Admin → Renewal must also be enabled for auto-reissue to run.</p>
+        <div class="actions"><button class="btn secondary" type="submit">Save renew setting</button></div>
+      </form>
+      <div class="section">
+        <h2>Re-issue now</h2>
+        <p class="muted">
+          Issues a new certificate at
+          {{if eq .Cert.CA "aws"}}Amazon ACM ACME{{else}}Let's Encrypt{{end}}
+          using {{if .Cert.HasCSR}}the stored CSR (same keypair){{else}}a new generate-key{{end}}.
+          The short <span class="mono">alias</span> is kept. The previous record is removed from acme-bot. By default the old certificate is <strong>not</strong> revoked at the CA and remains valid until expiry.
+        </p>
+        <form method="post" action="/ui/certs/{{.Cert.ID}}/reissue" class="reissue-form"
+          data-confirm="Re-issue this certificate now? A new leaf will be obtained and the previous local record removed. The old certificate will NOT be revoked at the CA unless you checked that option."
+          data-confirm-if-checked="revoke_old"
+          data-confirm-double="WARNING: You chose to REVOKE the previous certificate at the CA after re-issue. This invalidates it publicly (OCSP/CRL) and cannot be undone. Confirm again to continue.">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <details class="reissue-csr-opt">
+            <summary>Use a new CSR <span class="muted">(optional — rotate keypair)</span></summary>
+            <p class="muted">Leave collapsed/empty to reuse {{if .Cert.HasCSR}}the stored CSR{{else}}generate-key{{end}}. If you paste a CSR, names must match this certificate’s current domains exactly; the stored CSR is replaced and a new leaf is issued. Alias stays the same.</p>
+            <label for="reissue-csr">New CSR PEM</label>
+            <textarea name="csr" id="reissue-csr" rows="6" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+          </details>
+          {{if .User.IsAdmin}}
+          <label class="check" style="margin-top:0.75rem">
+            <input type="checkbox" name="revoke_old" value="1">
+            Also revoke the previous certificate at
+            {{if eq .Cert.CA "aws"}}Amazon ACM ACME{{else}}Let's Encrypt{{end}}
+            <span class="muted">(default: off)</span>
+          </label>
+          {{end}}
+          <div class="actions" style="margin-top:0.75rem">
+            <button class="btn" type="submit">Re-issue now</button>
+          </div>
+        </form>
+      </div>
+      {{else}}
+      <p class="muted">This certificate cannot auto-reissue or manual re-issue (no age-sealed key and no stored CSR).</p>
+      {{end}}
+      <div class="actions">
+        <a class="btn" href="/ui/certs/{{.Cert.ID}}/export">Export PEMs</a>
+        <a class="btn secondary" href="/ui/">Back</a>
+      </div>
+      {{if .User.IsAdmin}}
+      <div class="section">
+        <h2>Admin</h2>
+        {{if eq .Cert.CA "aws"}}
+        <p class="muted"><strong>Revoke at Amazon ACM ACME</strong> invalidates the certificate at Amazon (ACME revoke), then removes it here. <strong>Delete locally</strong> only removes it from acme-bot; the certificate stays valid at Amazon until expiry.</p>
+        <div class="actions">
+          <form method="post" action="/ui/certs/{{.Cert.ID}}/revoke" style="display:inline" data-confirm="Revoke this certificate at Amazon ACM ACME? It will be invalidated at the CA, then deleted from acme-bot.">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="btn danger" type="submit">Revoke at Amazon ACM ACME</button>
+          </form>
+          <form method="post" action="/ui/certs/{{.Cert.ID}}/delete" style="display:inline" data-confirm="Delete this certificate from acme-bot only? It will NOT be revoked at Amazon and remains valid until expiry.">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="btn secondary" type="submit">Delete locally</button>
+          </form>
+        </div>
+        {{else}}
+        <p class="muted"><strong>Revoke at Let's Encrypt</strong> invalidates the certificate at the CA (OCSP/CRL), then removes it here. <strong>Delete locally</strong> only removes it from acme-bot; the certificate stays valid until expiry.</p>
+        <div class="actions">
+          <form method="post" action="/ui/certs/{{.Cert.ID}}/revoke" style="display:inline" data-confirm="Revoke this certificate at Let's Encrypt? It will be invalidated publicly, then deleted from acme-bot.">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="btn danger" type="submit">Revoke at Let's Encrypt</button>
+          </form>
+          <form method="post" action="/ui/certs/{{.Cert.ID}}/delete" style="display:inline" data-confirm="Delete this certificate from acme-bot only? It will NOT be revoked at Let's Encrypt and remains valid until expiry.">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="btn secondary" type="submit">Delete locally</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
+      {{if .Export}}
+      <div class="section">
+        <div class="pem-block">
+          <div class="pem-head">
+            <div>
+              <h2>Certificate (leaf only)</h2>
+              <p class="muted">Server certificate without the issuer chain.</p>
+            </div>
+            <div class="pem-actions">
+              <button type="button" class="copybox-btn pem-copy" data-copy-target="pem-leaf" title="Copy certificate" aria-label="Copy certificate">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+              <button type="button" class="copybox-btn pem-download" data-download-target="pem-leaf" data-download-name="{{.Cert.ID}}.crt" title="Download certificate" aria-label="Download certificate">
+                <span class="pem-download-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Download</span>
+              </button>
+            </div>
+          </div>
+          <textarea id="pem-leaf" readonly>{{.Export.Leaf}}</textarea>
+        </div>
+
+        <div class="pem-block">
+          <div class="pem-head">
+            <div>
+              <h2>Full chain</h2>
+              <p class="muted">Leaf plus intermediate(s), for most TLS installs.</p>
+            </div>
+            <div class="pem-actions">
+              <button type="button" class="copybox-btn pem-copy" data-copy-target="pem-fullchain" title="Copy full chain" aria-label="Copy full chain">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+              <button type="button" class="copybox-btn pem-download" data-download-target="pem-fullchain" data-download-name="{{.Cert.ID}}-fullchain.pem" title="Download full chain (PEM)" aria-label="Download full chain PEM">
+                <span class="pem-download-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Download</span>
+              </button>
+              <button type="button" class="copybox-btn pem-download" data-download-target="pem-fullchain-yaml" data-download-name="{{.Cert.ID}}-fullchain.yml" title="Download full chain as Ansible YAML (| block, 2-space indent). Keys are not included." aria-label="Download full chain YAML">
+                <span class="pem-download-icon" aria-hidden="true"></span>
+                <span class="copybox-label">YAML</span>
+              </button>
+            </div>
+          </div>
+          <textarea id="pem-fullchain" readonly>{{.Export.Fullchain}}</textarea>
+          <textarea id="pem-fullchain-yaml" class="pem-yaml-source" readonly hidden>{{.Export.FullchainYAML}}</textarea>
+          <p class="muted">YAML download is fullchain only (Ansible <span class="mono">|</span> block). Private keys are never included; use CSR-in key or decrypt <span class="mono">key.pem.age</span> offline.</p>
+        </div>
+
+        {{if .Export.KeyAge}}
+        <div class="pem-block">
+          <div class="pem-head">
+            <div>
+              <h2>Private key (age)</h2>
+              <p class="muted">Armored ciphertext. Decrypt offline with your age identity.</p>
+            </div>
+            <div class="pem-actions">
+              <button type="button" class="copybox-btn pem-copy" data-copy-target="pem-key-age" title="Copy age key" aria-label="Copy age key">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+              <button type="button" class="copybox-btn pem-download" data-download-target="pem-key-age" data-download-name="{{.Cert.ID}}.key.pem.age" title="Download age key" aria-label="Download age key">
+                <span class="pem-download-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Download</span>
+              </button>
+            </div>
+          </div>
+          <textarea id="pem-key-age" readonly>{{.Export.KeyAge}}</textarea>
+          <div class="decrypt-hint">
+            <p><strong>Decrypt locally:</strong> download (or copy) the blob above as <span class="mono">key.pem.age</span>, then:</p>
+            <div class="copybox">
+              <code id="age-file-cmd" class="copybox-value">age -d -i ~/.config/age/age.key key.pem.age &gt; key.pem</code>
+              <button type="button" class="copybox-btn" data-copy-target="age-file-cmd" title="Copy decrypt command" aria-label="Copy decrypt command">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+            </div>
+            <p class="muted decrypt-or">Or from the API export:</p>
+            <div class="copybox">
+              <code id="age-api-cmd" class="copybox-value">curl -s -H "Authorization: Bearer $TOKEN" …/v1/certs/{{.Cert.Alias}}/export | jq -r .private_key_age | age -d -i ~/.config/age/age.key &gt; key.pem</code>
+              <button type="button" class="copybox-btn" data-copy-target="age-api-cmd" title="Copy API decrypt pipeline" aria-label="Copy API decrypt pipeline">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        {{else if .Export.Key}}
+        <div class="pem-block">
+          <div class="pem-head">
+            <div>
+              <h2>Private key (legacy plaintext)</h2>
+              <p class="muted">Issued before age sealing. New generate-key orders store <span class="mono">key.pem.age</span> only.</p>
+            </div>
+            <div class="pem-actions">
+              <button type="button" class="copybox-btn pem-copy" data-copy-target="pem-key" title="Copy private key" aria-label="Copy private key">
+                <span class="copybox-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Copy</span>
+              </button>
+              <button type="button" class="copybox-btn pem-download" data-download-target="pem-key" data-download-name="{{.Cert.ID}}.key.pem" title="Download private key" aria-label="Download private key">
+                <span class="pem-download-icon" aria-hidden="true"></span>
+                <span class="copybox-label">Download</span>
+              </button>
+            </div>
+          </div>
+          <textarea id="pem-key" readonly>{{.Export.Key}}</textarea>
+        </div>
+        {{else}}
+        <p class="muted">No private key stored (this certificate was issued from a CSR you supplied).</p>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

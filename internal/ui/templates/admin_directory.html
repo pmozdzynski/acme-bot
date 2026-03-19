@@ -1,0 +1,68 @@
+{{define "admin_directory.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Directory (AD/LDAP)</h1>
+      <p class="muted">Configure directory login. Grant AD groups allowlists under Certificate access, or assign users directly under Users.{{if .CanBrowseDirectory}} Find CN/DN values under <a href="/ui/admin/directory-browse">Directory browse</a>.{{end}}</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      <form method="post" action="/ui/admin/directory">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <label class="check"><input type="checkbox" name="enabled" value="1" {{if .AD.Enabled}}checked{{end}}> Enable directory login</label>
+        <div class="section">
+          <h2>Connection</h2>
+          <label>LDAPS URL</label>
+          <input type="url" name="url" value="{{.AD.URL}}" placeholder="ldaps://dc.example.com:636">
+          <div class="row">
+            <div>
+              <label>Connect timeout (seconds)</label>
+              <input type="text" name="connect_timeout_sec" value="{{.AD.ConnectTimeoutSec}}">
+            </div>
+            <div>
+              <label class="check" style="margin-top:1.8rem"><input type="checkbox" name="insecure_tls" value="1" {{if .AD.InsecureTLS}}checked{{end}}> Skip TLS verify (lab only)</label>
+            </div>
+          </div>
+        </div>
+        <div class="section">
+          <h2>Bind</h2>
+          <p class="muted">Try the service account <strong>username</strong> first (e.g. <span class="mono">svc-ldap</span>), with its password. On Active Directory that is usually enough. If bind fails, use a UPN (<span class="mono">svc-ldap@corp.example.com</span>) or the full distinguished name (DN).</p>
+          <label>Service bind account</label>
+          <input type="text" name="bind_dn" value="{{.AD.BindDN}}" placeholder="svc-ldap">
+          <label>Bind password (leave blank to keep current)</label>
+          <input type="password" name="bind_password" autocomplete="new-password">
+        </div>
+        <div class="section">
+          <h2>Search</h2>
+          <label>Base DN</label>
+          <input type="text" name="base_dn" value="{{.AD.BaseDN}}">
+          <label>User filter (must contain %s)</label>
+          <input type="text" name="user_filter" value="{{.AD.UserFilter}}">
+        </div>
+        <div class="section">
+          <h2>Optional first-login admin groups</h2>
+          <p class="muted">Anyone with a valid AD password can sign in (default role: <strong>user</strong>). They show up under Admin → Users so you can promote them. Optionally, members of these groups become <strong>admin</strong> on their <em>first</em> login only; later role changes in Users win.</p>
+          <label>Auto-admin groups (CN or DN, one per line; optional)</label>
+          <textarea name="admin_groups" placeholder="IT-Ops">{{range $i, $g := .AD.AdminGroups}}{{if $i}}
+{{end}}{{$g}}{{end}}</textarea>
+          <input type="hidden" name="user_groups" value="">
+        </div>
+        <div class="actions">
+          <button class="btn" type="submit" name="action" value="save">Save</button>
+          <button class="btn secondary" type="submit" name="action" value="test">Test connection</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

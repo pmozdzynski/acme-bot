@@ -1,0 +1,33 @@
+{{define "help.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    <div class="card">
+      <p class="docs-nav">
+        <strong class="docs-nav-label">Help</strong>
+        <span class="docs-nav-links">
+          <a class="docs-nav-back" href="/ui/issue">← Issue certificate</a>
+          <a href="/ui/help/issue-aws">AWS issue steps</a>
+          <a href="/ui/help/issue-le">Let's Encrypt issue steps</a>
+          <a href="/ui/help/csr-aws">CSR shape (CN-only + SAN)</a>
+          <a href="/ui/help/generate-key">Generate-key (no CSR)</a>
+          <a href="/ui/help/api">HTTP API</a>
+        </span>
+      </p>
+      <div class="md-help">
+        {{.HelpHTML}}
+      </div>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

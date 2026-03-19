@@ -1,0 +1,178 @@
+{{define "admin_tokens.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>API tokens</h1>
+      <p class="muted">Bearers for <span class="mono">/v1</span> limited to the selected certificate allowlists. One token can issue <strong>many certificates</strong> for any names in those allowlists. The YAML <span class="mono">api_token</span> remains the full admin token.</p>
+      <p class="docs-nav">
+        <strong class="docs-nav-label">Help</strong>
+        <span class="docs-nav-links">
+          <a href="/ui/help/api">HTTP API</a>
+          <a href="/ui/help/issue-aws">AWS issue steps</a>
+          <a href="/ui/help/issue-le">Let's Encrypt issue steps</a>
+          <a href="/ui/help/csr-aws">CSR shape (CN-only + SAN)</a>
+          <a href="/ui/help/generate-key">Generate-key (no CSR)</a>
+        </span>
+      </p>
+
+      <details class="api-help">
+        <summary>How to use a token (issue, reissue, export)</summary>
+        <div class="api-help-body">
+          <p class="muted">Paste the bearer secret (shown once at create/rotate) into <span class="mono">TOKEN</span>. Domains must match the token's allowlists. Full field reference: <a href="/ui/help/api">HTTP API</a>.</p>
+          <pre class="api-pre" id="api-ex-env">export BASE=https://acme.example.com
+export TOKEN='paste-token-here'</pre>
+          <button type="button" class="btn secondary copy-btn api-copy" data-copy-target="api-ex-env"><span class="copybox-label">Copy</span></button>
+
+          <h3>Issue (bot generates key, age-sealed)</h3>
+          <pre class="api-pre" id="api-ex-issue">curl -sS -X POST "$BASE/v1/certs" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"issuer":"aws","domains":["app.example.com"],"age_recipients":["age1..."]}'</pre>
+          <button type="button" class="btn secondary copy-btn api-copy" data-copy-target="api-ex-issue"><span class="copybox-label">Copy</span></button>
+
+          <h3>Issue with your own CSR (no key stored)</h3>
+          <pre class="api-pre" id="api-ex-csr">jq -Rs '{issuer:"aws",csr: .}' /path/to/request.csr | curl -sS -X POST "$BASE/v1/certs" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @-</pre>
+          <button type="button" class="btn secondary copy-btn api-copy" data-copy-target="api-ex-csr"><span class="copybox-label">Copy</span></button>
+
+          <h3>Reissue / replace CSR (keeps alias)</h3>
+          <p class="muted">Use <span class="mono">POST /v1/certs/$ALIAS/reissue</span>. Empty body reuses the stored CSR (or mints a new generate-key). Pass a new <span class="mono">csr</span> with the <em>same</em> name set to replace the stored CSR and rotate the keypair; <span class="mono">alias</span> stays unchanged. New issue (<span class="mono">POST /v1/certs</span>) still returns <span class="mono">409</span> while an active cert has that exact name set.</p>
+          <pre class="api-pre" id="api-ex-reissue"># reuse stored CSR
+curl -sS -X POST "$BASE/v1/certs/$ALIAS/reissue" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+
+# replace CSR (same domains), keep alias
+jq -Rs '{csr: .}' /path/to/new.csr | curl -sS -X POST "$BASE/v1/certs/$ALIAS/reissue" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @-</pre>
+          <button type="button" class="btn secondary copy-btn api-copy" data-copy-target="api-ex-reissue"><span class="copybox-label">Copy</span></button>
+
+          <h3>List / get / export</h3>
+          <p class="muted">Prefer the short stable <span class="mono">alias</span> from the issue response (e.g. <span class="mono">XHDFHAS</span>). It keeps working after auto-reissue; timestamped <span class="mono">id</span> values change.</p>
+          <pre class="api-pre" id="api-ex-list">curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/certs"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/certs/$ALIAS"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/certs/$ALIAS/export" \
+  | jq -r .private_key_age | age -d -i ~/.config/age/age.key &gt; key.pem</pre>
+          <button type="button" class="btn secondary copy-btn api-copy" data-copy-target="api-ex-list"><span class="copybox-label">Copy</span></button>
+
+          <h3>Revoke</h3>
+          <p class="muted">Scoped API tokens <strong>cannot</strong> revoke. An admin signs in to the UI, opens the certificate, and uses <strong>Revoke at Let's Encrypt</strong> or <strong>Delete locally</strong>. (The YAML <span class="mono">api_token</span> is admin for <span class="mono">/v1</span> issue/list/export only; revoke remains UI.)</p>
+        </div>
+      </details>
+
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+      {{if .NewToken}}
+      <div class="flash warn token-once">
+        <p class="token-once-label">Copy now (shown once). Store it securely; it cannot be retrieved again.</p>
+        <div class="copybox">
+          <code class="copybox-value">{{.NewToken}}</code>
+          <button type="button" class="copybox-btn" data-copy="{{.NewToken}}" title="Copy to clipboard" aria-label="Copy token">
+            <span class="copybox-icon" aria-hidden="true"></span>
+            <span class="copybox-label">Copy</span>
+          </button>
+        </div>
+      </div>
+      {{end}}
+
+      {{if .EditToken}}
+      <h2>Edit token</h2>
+      <form method="post" action="/ui/admin/tokens">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="update">
+        <input type="hidden" name="id" value="{{.EditToken.ID}}">
+        <label>Name</label>
+        <input type="text" name="name" required value="{{.EditToken.Name}}">
+        <label>Certificate allowlists (hold Ctrl/Cmd for multiple)</label>
+        <select name="zone_ids" multiple required size="6">
+          {{range .Zones}}
+          {{$zid := .ID}}
+          <option value="{{.ID}}" {{range $.EditToken.ZoneIDs}}{{if eq . $zid}}selected{{end}}{{end}}>{{.ID}}: {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}</option>
+          {{end}}
+        </select>
+        <p class="muted">Secret is unchanged. Use Rotate to mint a new secret (old one stops working).</p>
+        <div class="actions">
+          <button class="btn" type="submit">Update</button>
+          <a class="btn secondary" href="/ui/admin/tokens">Cancel</a>
+        </div>
+      </form>
+      {{else}}
+      <h2>Create token</h2>
+      <form method="post" action="/ui/admin/tokens">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="action" value="create">
+        <label>Name</label>
+        <input type="text" name="name" required placeholder="ci-gitlab">
+        <label>Certificate allowlists (hold Ctrl/Cmd for multiple)</label>
+        <select name="zone_ids" multiple required size="6">
+          {{range .Zones}}
+          <option value="{{.ID}}">{{.ID}}: {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}</option>
+          {{end}}
+        </select>
+        <div class="actions"><button class="btn" type="submit">Create token</button></div>
+      </form>
+      {{end}}
+
+      <div class="section">
+        <h2>Tokens</h2>
+        <table>
+          <thead><tr><th>Name</th><th>Allowlists</th><th>Created</th><th>Last rotated</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {{range .Tokens}}
+            <tr>
+              <td>{{.Name}}</td>
+              <td>{{range .ZoneIDs}}<span class="tag">{{.}}</span>{{end}}</td>
+              <td>{{.CreatedAt.Format "2006-01-02 15:04"}} UTC by {{.CreatedBy}}</td>
+              <td>{{if .RotatedAt}}{{.RotatedAt.Format "2006-01-02 15:04"}} UTC by {{.RotatedBy}}{{else}}<span class="muted">never</span>{{end}}</td>
+              <td>{{if .Revoked}}revoked{{else}}active{{end}}</td>
+              <td class="row-actions-cell">
+                <div class="row-actions">
+                {{if not .Revoked}}
+                <a class="btn secondary btn-compact" href="/ui/admin/tokens?edit={{.ID}}">Edit</a>
+                <form method="post" action="/ui/admin/tokens" data-confirm="Rotate secret for {{.Name}}? Clients must switch to the new token.">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="action" value="rotate">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="btn secondary btn-compact" type="submit">Rotate</button>
+                </form>
+                <form method="post" action="/ui/admin/tokens" data-confirm="Revoke token {{.Name}}? It will stop working immediately.">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="action" value="revoke">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="btn danger btn-compact" type="submit">Revoke</button>
+                </form>
+                {{else}}
+                <form method="post" action="/ui/admin/tokens" data-confirm="Permanently delete revoked token {{.Name}}?">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="btn danger btn-compact" type="submit">Delete</button>
+                </form>
+                {{end}}
+                </div>
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,84 @@
+{{define "admin_browse.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Directory browse</h1>
+      <p class="muted">Search Active Directory for groups or users, then copy the <strong>CN</strong> or full <strong>DN</strong> into Certificate access allowlists (or Directory auto-admin groups). Results also show <strong>memberOf</strong> groups when AD returns them. Uses the service bind from Directory settings.</p>
+      {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
+
+      <form method="post" action="/ui/admin/directory-browse">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="row">
+          <div>
+            <label>Search</label>
+            <input type="text" name="q" value="{{.BrowseQuery}}" required minlength="2" placeholder="e.g. GITLAB or ops" autofocus>
+          </div>
+          <div>
+            <label>Type</label>
+            <select name="kind">
+              <option value="group" {{if eq .BrowseKind "group"}}selected{{end}}>Groups</option>
+              <option value="user" {{if eq .BrowseKind "user"}}selected{{end}}>Users</option>
+              <option value="both" {{if eq .BrowseKind "both"}}selected{{end}}>Groups + users</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions"><button class="btn" type="submit">Search</button></div>
+      </form>
+
+      {{if .BrowseResults}}
+      <div class="section">
+        <h2>Results ({{len .BrowseResults}})</h2>
+        {{range .BrowseResults}}
+        <div class="browse-card">
+          <div class="browse-head">
+            <span class="tag">{{.Kind}}</span>
+            <strong class="mono">{{.CN}}</strong>
+            {{if .SAM}}<span class="muted mono">{{.SAM}}</span>{{end}}
+          </div>
+          <p class="mono dn-cell muted">{{.DN}}</p>
+          <div class="copy-actions">
+            <button type="button" class="btn secondary copy-btn" data-copy="{{.CN}}">Copy CN</button>
+            <button type="button" class="btn secondary copy-btn" data-copy="{{.DN}}">Copy DN</button>
+            {{if .SAM}}<button type="button" class="btn secondary copy-btn" data-copy="{{.SAM}}">Copy sAM</button>{{end}}
+          </div>
+          <div class="memberof">
+            <h3>Member of {{if .MemberOf}}({{len .MemberOf}}){{end}}</h3>
+            {{if .MemberOf}}
+            <ul class="memberof-list">
+              {{range .MemberOf}}
+              <li>
+                <span class="mono">{{.CN}}</span>
+                <span class="muted mono dn-cell">{{.DN}}</span>
+                <span class="copy-actions">
+                  <button type="button" class="btn secondary copy-btn" data-copy="{{.CN}}">CN</button>
+                  <button type="button" class="btn secondary copy-btn" data-copy="{{.DN}}">DN</button>
+                </span>
+              </li>
+              {{end}}
+            </ul>
+            {{else}}
+            <p class="muted">No memberOf returned (empty, or not readable with this bind).</p>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+      </div>
+      {{else if .BrowseQuery}}
+      <div class="section"><p class="muted">No results for this search.</p></div>
+      {{end}}
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}

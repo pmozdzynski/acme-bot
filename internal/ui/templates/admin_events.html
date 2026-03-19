@@ -1,0 +1,66 @@
+{{define "admin_events.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · acme-bot</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="wrap">
+    {{template "topnav" .}}
+    {{template "admin_tabs" .}}
+    <div class="card">
+      <h1>Events</h1>
+      <p class="muted">Audit trail from <span class="mono">audit.jsonl</span> (also printed as <span class="mono">AUDIT …</span> in container logs). Default view is certificate lifecycle only (issue, reissue, revoke, delete) so login/export noise stays out. Newest first.</p>
+
+      <form method="get" action="/ui/admin/events" class="events-filter">
+        <label>Show</label>
+        <select name="filter" onchange="this.form.submit()">
+          <option value="cert" {{if eq .EventsFilter "cert"}}selected{{end}}>Certificate lifecycle</option>
+          <option value="all" {{if eq .EventsFilter "all"}}selected{{end}}>All audit events</option>
+        </select>
+      </form>
+
+      {{if not .Events}}
+      <p class="muted">No events yet{{if eq .EventsFilter "cert"}} for certificate lifecycle{{end}}.</p>
+      {{else}}
+      <table class="events-table">
+        <thead>
+          <tr>
+            <th>When (UTC)</th>
+            <th>Event</th>
+            <th>By</th>
+            <th>Via</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Events}}
+          <tr>
+            <td class="mono">{{.Time}}</td>
+            <td><span class="tag">{{.Label}}</span> <span class="muted mono">{{.Action}}</span></td>
+            <td class="mono">{{.Actor}}</td>
+            <td>{{if .Via}}<span class="tag">{{.Via}}</span>{{else}}-{{end}}</td>
+            <td>{{if .Summary}}{{.Summary}}{{else}}-{{end}}{{if .IP}} <span class="muted mono">{{.IP}}</span>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      <div class="actions events-pager">
+        {{if ge .EventsPrev 1}}
+        <a class="btn secondary" href="/ui/admin/events?filter={{.EventsFilter}}&amp;page={{.EventsPrev}}">Newer</a>
+        {{end}}
+        <span class="muted">Page {{.EventsPage}}</span>
+        {{if ge .EventsNext 1}}
+        <a class="btn secondary" href="/ui/admin/events?filter={{.EventsFilter}}&amp;page={{.EventsNext}}">Older</a>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{template "foot" .}}
+</body>
+</html>
+{{end}}
