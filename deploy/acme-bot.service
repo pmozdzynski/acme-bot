@@ -1,0 +1,22 @@
+[Unit]
+Description=ACME certificate bot (Let's Encrypt DNS-01 via BIND TSIG, AWS ACM ACME)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=acme-bot
+Group=acme-bot
+ExecStart=/usr/local/bin/acme-bot -config /etc/acme-bot/config.yaml
+Restart=on-failure
+RestartSec=5
+# Key must be readable by this user (e.g. group acl on /opt/acme/acme.key)
+AmbientCapabilities=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/acme-bot
+ReadOnlyPaths=/opt/acme /etc/acme-bot
+
+[Install]
+WantedBy=multi-user.target

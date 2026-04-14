@@ -1,0 +1,17 @@
+.git
+.cursor
+.idea
+.vscode
+bin/
+data/
+docs/
+*.md
+!README.md
+*.pem
+configs/config.local.yaml
+deploy/bind/*.key.local
+opt/
+**/*_test.go
+.gitignore
+.dockerignore
+Dockerfile
