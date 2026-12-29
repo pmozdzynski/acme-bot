@@ -40,7 +40,7 @@ Authorization: Bearer <token>
 
 **Scoped tokens:** create them at **`/ui/admin/tokens`** (Admin → API tokens). For each token you must select one or more **Certificate access** allowlists. The bearer may only issue/list/get/export names covered by those allowlists. A token with no matching allowlist for the requested names gets `403`. Create/rotate shows the plaintext once; it cannot be retrieved again. Scoped tokens cannot revoke or delete.
 
-Empty `api_token` with no matching Admin token historically left `/v1` open; production must always set `api_token`.
+If `api_token` is empty there is no admin bearer: only Admin → API tokens work, and any other token gets `401`.
 
 ## Endpoints
 

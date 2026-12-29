@@ -12,7 +12,11 @@ default_issuer: aws   # used when a request omits "issuer"; aws (Amazon) | letse
 #   # Same effect as starting with -allow-local-user-create.
 #   allow_local_user_create: false
 
-# Named API clients. Humans and machines use the same bearer-token API.
+# Admin bearer for /v1 (all domains). Generate with: openssl rand -hex 32
+# Leave empty to disable it and use only Admin → API tokens.
+api_token: ""
+
+# Named API clients. NOT used for /v1 login yet; use api_token or Admin → API tokens.
 # Generate a token and its hash:
 #   TOKEN=$(openssl rand -hex 32); echo "$TOKEN"; printf '%s' "$TOKEN" | shasum -a 256
 # Store only token_sha256 here. The plaintext "token:" key also works but leaves the

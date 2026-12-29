@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,8 +95,8 @@ func (s *Server) apiAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		// Main YAML api_token = admin (all zones).
-		if s.cfg.APIToken != "" && token == s.cfg.APIToken {
+		// Main YAML api_token = admin (all zones). When unset there is no admin bearer.
+		if s.cfg.APIToken != "" && subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.APIToken)) == 1 {
 			ctx := context.WithValue(r.Context(), apiPrincipalKey, &APIPrincipal{Admin: true, Name: "api_token"})
 			next.ServeHTTP(w, r.WithContext(ctx))
 			return
@@ -111,13 +112,6 @@ func (s *Server) apiAuth(next http.Handler) http.Handler {
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
-		}
-
-		// Empty api_token historically disabled auth; keep that only when no token configured.
-		if s.cfg.APIToken == "" {
-			ctx := context.WithValue(r.Context(), apiPrincipalKey, &APIPrincipal{Admin: true, Name: "open"})
-			next.ServeHTTP(w, r.WithContext(ctx))
-			return
 		}
 
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
