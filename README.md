@@ -17,7 +17,7 @@ What is in the tree today (treat `docs/architectures.md` as the longer-term targ
 | Let's Encrypt DNS-01 via RFC2136/TSIG | Working (`internal/acme`) |
 | AWS ACM ACME issuer | Designed only, not implemented |
 | DNS pre-checks (`internal/dnsutil`) | Wired into issue path (`ensureChallengeCNAMEs`) |
-| Web UI | Working (`internal/ui`): login, certs, issue, export; admin Users, Certificate access, API tokens, Events, Renewal, Directory |
+| Web UI | Working (`internal/ui`): login, certs, issue, export (PEM, ZIP); admin Users, Certificate access, API tokens, Events, Renewal, Directory |
 | API auth | YAML `api_token` = admin; zone-scoped tokens from Admin → API tokens (`authstore`). YAML `clients` / `internal/auth` still **not** used for HTTP auth |
 | Certificate access (allowlists) | Domains, local users, AD groups, DNS check resolvers, notify emails (`authstore`) |
 | Notify emails | Stored/resolved (default: config `email`); shown in UI - **delivery not implemented yet** |

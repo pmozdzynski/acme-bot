@@ -208,6 +208,7 @@ func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /ui/pem-yaml", u.requireUser(u.handlePEMYAMLGet))
 	mux.HandleFunc("GET /ui/certs/{id}", u.requireUser(u.handleCertDetail))
 	mux.HandleFunc("GET /ui/certs/{id}/export", u.requireUser(u.handleCertExport))
+	mux.HandleFunc("GET /ui/certs/{id}/zip", u.requireUser(u.handleCertZip))
 	mux.HandleFunc("POST /ui/certs/{id}/renew", u.requireUser(u.handleCertRenew))
 	mux.HandleFunc("POST /ui/certs/{id}/notes", u.requireAdmin(u.handleCertNotes))
 	mux.HandleFunc("POST /ui/certs/{id}/reissue", u.requireUser(u.handleCertReissue))
