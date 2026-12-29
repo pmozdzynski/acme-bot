@@ -21,6 +21,7 @@ import (
 	"example.com/acme-bot/internal/auth"
 	"example.com/acme-bot/internal/authstore"
 	"example.com/acme-bot/internal/config"
+	"example.com/acme-bot/internal/dnsutil"
 	"example.com/acme-bot/internal/notify"
 	"example.com/acme-bot/internal/pemyaml"
 	"example.com/acme-bot/internal/store"
@@ -65,6 +66,7 @@ type page struct {
 	Zones              []authstore.Zone
 	EditZone           *authstore.Zone            // prefilled when editing an allowlist
 	UserZones          map[string]map[string]bool // username -> allowlist id -> assigned
+	ExampleTarget      string                     // CNAME target shown in the Issue help for your-domain.com
 	AllowedDomains     []string                   // effective domain patterns for Issue page
 	AgeRecipients      string                     // prefilled age1… lines for Issue form
 	Users              []authstore.User
@@ -850,11 +852,13 @@ func (u *UI) handleIssueGet(w http.ResponseWriter, r *http.Request, su *SessionU
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	_, exampleTarget := dnsutil.ChallengeCNAME("your-domain.com", u.cfg.DNS.ZoneParent, u.cfg.DNS.ZoneAcme)
 	u.render(w, "issue.html", page{
 		Title: "Issue", Nav: "issue", User: su, CSRF: u.csrf(r),
 		AllowedDomains:   allowed,
 		AllowedIssuers:   issuers,
 		SelectedIssuer:   defIssuer,
+		ExampleTarget:    exampleTarget,
 		AWSConfigured:    u.cfg.AWSConfigured(),
 		AWSLifetimeLabel: AWSLifetimeLabel(),
 		LELifetimeLabel:  LetsEncryptLifetimeLabel(time.Now()),
@@ -1203,7 +1207,6 @@ func (u *UI) handleAdminZonesPost(w http.ResponseWriter, r *http.Request, su *Se
 			NotifyEmails:  splitLines(r.FormValue("notify_emails")),
 			Issuers:       issuers,
 			DefaultIssuer: r.FormValue("default_issuer"),
-			ExternalDNS:   r.FormValue("external_dns") == "1",
 			Requesters: authstore.ZoneRequesters{
 				LocalUsers: splitLines(r.FormValue("local_users")),
 				ADGroups:   splitLines(r.FormValue("ad_groups")),
@@ -1765,7 +1768,7 @@ func flashFromQuery(r *http.Request) *Flash {
 // flashMsgHTML HTML-escapes msg and turns known in-app help paths into links.
 func flashMsgHTML(msg string) template.HTML {
 	escaped := html.EscapeString(msg)
-	for _, path := range []string{acme.HelpCSRAWSPath, acme.HelpIssueAWSPath} {
+	for _, path := range []string{acme.HelpCSRAWSPath, acme.HelpIssueAWSPath, acme.HelpIssueLEPath} {
 		escapedPath := html.EscapeString(path)
 		if strings.Contains(escaped, escapedPath) {
 			link := `<a href="` + path + `">` + escapedPath + `</a>`

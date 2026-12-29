@@ -14,7 +14,7 @@
     <div class="card">
       <h1>Certificate access</h1>
       <p class="muted">Allowlists of certificate names (SANs). Assign them to people under Users, or list local users / AD groups here. Notification emails for later alerts are set per allowlist (default: the config <span class="mono">email</span>). Per-allowlist <strong>issuers</strong> limit Let's Encrypt vs AWS ACM ACME.{{if .CanBrowseDirectory}} Use <a href="/ui/admin/directory-browse">Directory browse</a> to find and copy group CN/DN values.{{end}}</p>
-      <p class="muted">DNS: for names in your own DNS, publish <span class="mono">_acme-challenge</span> CNAMEs in the parent zone. For names at an external registrar, tick <em>Externally managed DNS</em> below and set External DNS resolvers. Names under <span class="mono">acme.example.com</span> need no CNAME (TXT is written here via TSIG).</p>
+      <p class="muted">DNS: for names in your own DNS, publish <span class="mono">_acme-challenge</span> CNAMEs in the parent zone. For names at another DNS provider, publish the CNAME there; it is checked before each request. Names under <span class="mono">acme.example.com</span> need no CNAME (TXT is written here via TSIG).</p>
       {{if .Flash}}<div class="flash {{.Flash.Type}}">{{.Flash.MsgHTML}}</div>{{end}}
       {{if not .AWSConfigured}}
       <div class="flash warn">AWS is not configured in <span class="mono">config.yaml</span> (<span class="mono">aws.directory</span> / EAB). You can still mark allowlists for AWS; Issue will hide AWS until secrets are present.</div>
@@ -84,10 +84,6 @@
           <option value="aws" {{if and .EditZone (eq .EditZone.DefaultIssuer "aws")}}selected{{end}}>AWS ACM ACME</option>
         </select>
         <p class="muted">Profile default applies when Issue/API omit issuer and the requested names match this allowlist.</p>
-        <label class="check">
-          <input type="checkbox" name="external_dns" value="1" {{if and .EditZone .EditZone.ExternalDNS}}checked{{end}}>
-          Externally managed DNS (challenge CNAME at registrar; verify via External DNS resolvers below, not ACME BIND)
-        </label>
         <div class="actions">
           <button class="btn" type="submit">{{if .EditZone}}Update{{else}}Create{{end}}</button>
           {{if .EditZone}}<a class="btn secondary" href="/ui/admin/zones">Cancel</a>{{end}}
@@ -96,7 +92,7 @@
 
       <div class="section">
         <h2>External DNS resolvers</h2>
-        <p class="muted">Recursive DNS used only for CNAME pre-checks on allowlists marked <em>Externally managed DNS</em> (e.g. internal resolvers <span class="mono">192.0.2.53</span>). Leave empty to fall back to the container <span class="mono">/etc/resolv.conf</span>. Does not change Podman networking or ACME BIND update targets.</p>
+        <p class="muted">Recursive DNS used only for CNAME pre-checks on names outside the parent zone (e.g. internal resolvers <span class="mono">192.0.2.53</span>). Leave empty to fall back to the container <span class="mono">/etc/resolv.conf</span>. Does not change Podman networking or ACME BIND update targets.</p>
         <form method="post" action="/ui/admin/zones">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="action" value="save_dns_check">
@@ -112,7 +108,7 @@
         {{if not .Zones}}<p class="muted">None yet.</p>{{end}}
         {{range .Zones}}
         <div class="card" style="box-shadow:none">
-          <strong>{{.ID}}</strong>{{if .ExternalDNS}} <span class="tag">external DNS</span>{{end}}
+          <strong>{{.ID}}</strong>
           <div>{{range .Domains}}<span class="tag">{{.}}</span>{{end}}</div>
           <p class="muted">Issuers: {{if .Issuers}}{{range $i, $iss := .Issuers}}{{if $i}}, {{end}}<span class="tag">{{$iss}}</span>{{end}}{{else}}<span class="tag">letsencrypt</span> <span class="tag">aws</span> <span class="muted">(default both)</span>{{end}}{{if .DefaultIssuer}} · default <span class="mono">{{.DefaultIssuer}}</span>{{end}}</p>
           <p class="muted">Local users: {{if .Requesters.LocalUsers}}{{range .Requesters.LocalUsers}}{{.}} {{end}}{{else}}none{{end}}</p>

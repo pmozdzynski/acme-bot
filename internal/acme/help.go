@@ -6,3 +6,6 @@ const HelpCSRAWSPath = "/ui/help/csr-aws"
 
 // HelpIssueAWSPath is the step-by-step AWS issue guide (Terraform → DNS → bot).
 const HelpIssueAWSPath = "/ui/help/issue-aws"
+
+// HelpIssueLEPath is the step-by-step Let's Encrypt guide (CNAME, CSR, issue).
+const HelpIssueLEPath = "/ui/help/issue-le"

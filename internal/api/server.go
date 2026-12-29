@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -139,6 +140,19 @@ type issueRequest struct {
 	AgeRecipients []string `json:"age_recipients"` // age1… public keys; optional if store.key_recipients set
 }
 
+// issueErrStatus separates what the caller has to fix (a DNS record, age
+// recipients) from failures at the CA or in our own DNS.
+func issueErrStatus(err error) int {
+	var rec *acme.DNSRecordError
+	if errors.As(err, &rec) {
+		return http.StatusUnprocessableEntity
+	}
+	if strings.Contains(err.Error(), "age recipients") {
+		return http.StatusBadRequest
+	}
+	return http.StatusBadGateway
+}
+
 func (s *Server) handleIssueCert(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	if p == nil {
@@ -194,11 +208,7 @@ func (s *Server) handleIssueCert(w http.ResponseWriter, r *http.Request) {
 		cert, err = s.issuer.Obtain(req.Issuer, req.Domains, req.AgeRecipients, p.Name, "")
 	}
 	if err != nil {
-		status := http.StatusBadGateway
-		if strings.Contains(err.Error(), "age recipients") {
-			status = http.StatusBadRequest
-		}
-		writeErr(w, status, err.Error())
+		writeErr(w, issueErrStatus(err), err.Error())
 		return
 	}
 	s.audit.LogHTTP(r, p.Name, "cert.issue", "api", map[string]any{
@@ -453,11 +463,7 @@ func (s *Server) handleReissueCert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		status := http.StatusBadGateway
-		if strings.Contains(err.Error(), "age recipients") {
-			status = http.StatusBadRequest
-		}
-		writeErr(w, status, err.Error())
+		writeErr(w, issueErrStatus(err), err.Error())
 		return
 	}
 

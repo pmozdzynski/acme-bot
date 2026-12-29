@@ -39,6 +39,11 @@ func ParseCSR(csrPEM string) (*x509.CertificateRequest, error) {
 	}
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil {
+		if strings.Contains(err.Error(), "invalid ECDSA parameters") {
+			return nil, fmt.Errorf("this CSR uses an EC key in a format that is not supported. The openssl included with macOS creates such keys. " +
+				"Create a new key with this command, then a new CSR from it:\n\n" +
+				"openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out your-domain.key")
+		}
 		return nil, fmt.Errorf("parse csr: %w", err)
 	}
 	if err := csr.CheckSignature(); err != nil {

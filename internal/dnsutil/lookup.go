@@ -1,6 +1,7 @@
 package dnsutil
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -39,12 +40,11 @@ func ChallengeCNAME(domain, parentZone, acmeZone string) (name, target string) {
 	return name, target
 }
 
-// ChallengeCNAMERecord is a one-line BIND-style CNAME the operator must publish.
-func ChallengeCNAMERecord(domain, parentZone, acmeZone string) string {
-	name, target := ChallengeCNAME(domain, parentZone, acmeZone)
-	return name + ".  IN  CNAME  " + target + "."
-}
+// ErrNoCNAME means DNS answered and the name has no CNAME.
+var ErrNoCNAME = errors.New("no CNAME")
 
+// LookupCNAME returns the CNAME target of name. The error wraps ErrNoCNAME when
+// there is none; any other error means the lookup itself failed.
 func LookupCNAME(name string, resolvers []string, timeout time.Duration) (string, error) {
 	msg, err := exchange(name, dns.TypeCNAME, resolvers, timeout)
 	if err != nil {
@@ -55,7 +55,10 @@ func LookupCNAME(name string, resolvers []string, timeout time.Duration) (string
 			return Bare(c.Target), nil
 		}
 	}
-	return "", fmt.Errorf("no CNAME for %s", name)
+	if msg.Rcode != dns.RcodeSuccess && msg.Rcode != dns.RcodeNameError {
+		return "", fmt.Errorf("lookup %s: DNS answered %s", name, dns.RcodeToString[msg.Rcode])
+	}
+	return "", fmt.Errorf("%w for %s", ErrNoCNAME, name)
 }
 
 func LookupTXT(name string, resolvers []string, timeout time.Duration) ([]string, error) {
@@ -70,14 +73,6 @@ func LookupTXT(name string, resolvers []string, timeout time.Duration) ([]string
 		}
 	}
 	return out, nil
-}
-
-func CNAMEMatches(name, want string, resolvers []string, timeout time.Duration) bool {
-	got, err := LookupCNAME(name, resolvers, timeout)
-	if err != nil {
-		return false
-	}
-	return Bare(got) == Bare(want)
 }
 
 func TXTContains(name, want string, resolvers []string, timeout time.Duration) bool {

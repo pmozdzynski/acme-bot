@@ -20,10 +20,11 @@ Keep the private key offline; paste only the CSR into acme-bot.
 
 Prefer PKCS#8 (`-----BEGIN PRIVATE KEY-----`) via `genpkey`. Both forms work with `openssl req` and acme-bot CSR-in.
 
-EC P-256 (same curve as bot generate-key; fine for AWS and LE):
+EC P-256 (same curve as bot generate-key; fine for AWS and LE). Keep the `named_curve` option: without it the `openssl` included with macOS writes a key format that is refused.
 
 ```bash
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out web.example.com.key
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -pkeyopt ec_param_enc:named_curve -out web.example.com.key
 chmod 600 web.example.com.key
 ```
 

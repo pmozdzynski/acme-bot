@@ -19,7 +19,7 @@ What is in the tree today (treat `docs/architectures.md` as the longer-term targ
 | DNS pre-checks (`internal/dnsutil`) | Wired into issue path (`ensureChallengeCNAMEs`) |
 | Web UI | Working (`internal/ui`): login, certs, issue, export; admin Users, Certificate access, API tokens, Events, Renewal, Directory |
 | API auth | YAML `api_token` = admin; zone-scoped tokens from Admin → API tokens (`authstore`). YAML `clients` / `internal/auth` still **not** used for HTTP auth |
-| Certificate access (allowlists) | Domains, local users, AD groups, External DNS + resolvers, notify emails (`authstore`) |
+| Certificate access (allowlists) | Domains, local users, AD groups, DNS check resolvers, notify emails (`authstore`) |
 | Notify emails | Stored/resolved (default: config `email`); shown in UI - **delivery not implemented yet** |
 | Auto-reissue | Worker (`internal/renew`); default window **14 days**; Admin → Renewal; per-cert skip |
 | Aliases | Short opaque codes on certs; survive auto-reissue; usable in `/v1/certs/<id-or-alias>` |
@@ -109,7 +109,7 @@ admins also manage:
 |---|---|
 | Users | Local/AD accounts and roles (create local users only if enabled at start) |
 | Events | Admin audit table (issue / reissue / revoke / delete; optional all events) from `audit.jsonl` |
-| Certificate access | Allowlists: domains, users/AD groups, External DNS, **notification emails** |
+| Certificate access | Allowlists: domains, users/AD groups, DNS check resolvers, **notification emails** |
 | API tokens | Zone-scoped bearer tokens for `/v1` |
 | Renewal | Global auto-reissue on/off and renew window (default 14 days) |
 | Directory | LDAP directory settings / browse |

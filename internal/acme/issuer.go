@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -101,7 +102,7 @@ func (i *Issuer) Obtain(caIssuer string, domains []string, ageRecipients []strin
 	if err != nil {
 		wrapped := err
 		if caIssuer == IssuerLetsEncrypt {
-			wrapped = i.wrapDNSObtainErr(domains, fmt.Errorf("obtain certificate: %w", err))
+			wrapped = explainLEError(domains, fmt.Errorf("obtain certificate: %w", err))
 		} else {
 			wrapped = fmt.Errorf("obtain certificate (aws): %w", err)
 			if strings.Contains(err.Error(), "rejectedIdentifier") || strings.Contains(err.Error(), "No valid domain validation") {
@@ -174,7 +175,7 @@ func (i *Issuer) ObtainForCSR(caIssuer string, csr *x509.CertificateRequest, csr
 	if err != nil {
 		wrapped := err
 		if caIssuer == IssuerLetsEncrypt {
-			wrapped = i.wrapDNSObtainErr(domains, fmt.Errorf("obtain certificate for csr: %w", err))
+			wrapped = explainLEError(domains, fmt.Errorf("obtain certificate for csr: %w", err))
 		} else {
 			wrapped = fmt.Errorf("obtain certificate for csr (aws): %w", err)
 			if strings.Contains(err.Error(), "rejectedIdentifier") || strings.Contains(err.Error(), "No valid domain validation") {
@@ -364,75 +365,54 @@ func (i *Issuer) Revoke(certPEM, ca, acmeEnv string) error {
 	return nil
 }
 
-// ensureChallengeCNAMEs requires challenge CNAMEs into zone_acme.
+// ensureChallengeCNAMEs requires challenge CNAMEs into zone_acme before the CA
+// is contacted, so a missing record gives a clear answer at once.
 //
 //   - Names under zone_acme (including the apex): no CNAME needed; the bot
 //     writes TXT directly in that zone via TSIG.
-//   - Other names under zone_parent: checked via configured ACME BIND resolvers
-//     (parent _acme-challenge CNAME published in the parent zone).
-//   - Names on an allowlist with ExternalDNS: checked via Admin-configured
-//     external resolvers (dns_check.json), falling back to /etc/resolv.conf.
-//   - Other external names: pre-check skipped (tick External DNS on the allowlist).
+//   - Other names under zone_parent: checked via configured ACME BIND resolvers.
+//   - All other names: checked via Admin-configured external resolvers
+//     (dns_check.json), falling back to /etc/resolv.conf.
 func (i *Issuer) ensureChallengeCNAMEs(domains []string) error {
-	internal := i.cfg.DNS.Resolvers
-	if len(internal) == 0 {
-		internal = i.cfg.DNS.UpdateNameservers()
-	}
 	timeout := 10 * time.Second
 	parent := i.cfg.DNS.ZoneParent
 	acme := i.cfg.DNS.ZoneAcme
-	var missing []string
+	var problems []challengeProblem
+	seen := map[string]bool{}
 	for _, d := range domains {
-		name, target := dnsutil.ChallengeCNAME(d, parent, acme)
-		rec := dnsutil.ChallengeCNAMERecord(d, parent, acme)
-
-		var resolvers []string
-		var via string
-		switch {
-		case dnsutil.InParentZone(d, acme):
-			// Apex or name under the ACME zone itself: Present writes TXT here.
+		if dnsutil.InParentZone(d, acme) {
 			log.Printf("DNS-01: skip CNAME pre-check for %s (under %s; TXT via TSIG)", d, acme)
 			continue
-		case dnsutil.InParentZone(d, parent):
-			resolvers = internal
-			via = "ACME BIND resolvers"
-		default:
-			ext := false
-			if i.auth != nil {
-				var err error
-				ext, err = i.auth.DomainUsesExternalDNS(d)
-				if err != nil {
-					return err
-				}
-			}
-			if !ext {
-				log.Printf("WARN skip CNAME pre-check for %s (not under %s; enable \"Externally managed DNS\" on the allowlist)", d, parent)
-				continue
-			}
+		}
+		// A wildcard and its base name share one record.
+		name, target := dnsutil.ChallengeCNAME(d, parent, acme)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+
+		resolvers, via := i.bindResolvers(), "ACME BIND resolvers"
+		if !dnsutil.InParentZone(d, parent) {
 			var err error
-			resolvers, via, err = i.externalCheckResolvers()
-			if err != nil {
+			if resolvers, via, err = i.externalCheckResolvers(); err != nil {
 				return fmt.Errorf("external DNS CNAME check for %s: %w", d, err)
 			}
 		}
-
-		if len(resolvers) > 0 && dnsutil.CNAMEMatches(name, target, resolvers, timeout) {
-			continue
-		}
 		got, err := dnsutil.LookupCNAME(name, resolvers, timeout)
-		if got != "" {
-			missing = append(missing, fmt.Sprintf("%s  (via %s: points to %s; expected %s)", rec, via, got, target))
-		} else if err != nil {
-			missing = append(missing, fmt.Sprintf("%s  (via %s: %v)", rec, via, err))
-		} else {
-			missing = append(missing, fmt.Sprintf("%s  (via %s: not found)", rec, via))
+		switch {
+		case err == nil && got == dnsutil.Bare(target):
+			continue
+		case err != nil && !errors.Is(err, dnsutil.ErrNoCNAME):
+			log.Printf("ERROR CNAME pre-check for %s via %s: %v", name, via, err)
+			return fmt.Errorf("We could not look up the DNS record %s right now. Please try again in a few minutes.", name)
 		}
+		log.Printf("CNAME pre-check for %s via %s: want %s, got %q", name, via, target, got)
+		problems = append(problems, challengeProblem{domain: d, name: name, target: target, got: got})
 	}
-	if len(missing) == 0 {
+	if len(problems) == 0 {
 		return nil
 	}
-	return fmt.Errorf("missing or wrong DNS CNAME before issue - add these, wait for propagation, then retry:\n%s\n\nFor names in your parent zone: publish the CNAME there, not under %s.\nFor external names: Admin → Certificate access → tick \"Externally managed DNS\" on the allowlist and set External DNS resolvers (e.g. 192.0.2.53). TXT is still written only under %s via TSIG.",
-		strings.Join(missing, "\n"), acme, acme)
+	return newDNSRecordError(problems)
 }
 
 func (i *Issuer) externalCheckResolvers() (resolvers []string, via string, err error) {
@@ -450,24 +430,6 @@ func (i *Issuer) externalCheckResolvers() (resolvers []string, via string, err e
 		return nil, "", fmt.Errorf("no Admin external DNS resolvers configured, and /etc/resolv.conf unusable: %w", e)
 	}
 	return sys, "host/Podman resolvers (/etc/resolv.conf)", nil
-}
-
-func (i *Issuer) wrapDNSObtainErr(domains []string, err error) error {
-	if err == nil {
-		return nil
-	}
-	msg := err.Error()
-	if !strings.Contains(msg, "REFUSED") &&
-		!strings.Contains(msg, "presenting token") &&
-		!strings.Contains(msg, "dnsupdate") {
-		return err
-	}
-	var lines []string
-	for _, d := range domains {
-		lines = append(lines, dnsutil.ChallengeCNAMERecord(d, i.cfg.DNS.ZoneParent, i.cfg.DNS.ZoneAcme))
-	}
-	return fmt.Errorf("%w\n\nDNS hint: lego must follow these CNAMEs before writing TXT under %s. If the CNAME already exists, set External DNS resolvers under Certificate access (internal recursive DNS, e.g. 192.0.2.53) so the bot can see it; ACME BIND alone often cannot. Publish if missing, then retry:\n%s",
-		err, i.cfg.DNS.ZoneAcme, strings.Join(lines, "\n"))
 }
 
 // bindResolvers are the ACME BIND nodes used for RFC2136 updates and TXT

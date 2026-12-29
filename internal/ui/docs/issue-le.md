@@ -16,7 +16,6 @@ Names under the ACME zone itself (e.g. `acme.example.com`) need **no** parent CN
 ## 1. Pick the hostname and allowlist
 
 1. Confirm the FQDN is on a Certificate access allowlist for your account (or you are admin).
-2. For names **outside** your own DNS (external registrar): Admin → Certificate access → tick **Externally managed DNS** on that allowlist, and set **External DNS resolvers** (e.g. internal recursive `192.0.2.53`) so the bot can see your CNAME. TXT is still written only under `acme.example.com`.
 
 ## 2. Publish the challenge CNAME
 
@@ -29,13 +28,13 @@ _acme-challenge.app.example.com.  IN  CNAME  app.acme.example.com.
 | Domain | Where to publish |
 |---|---|
 | Your parent zone (e.g. `*.example.com`) | Your authoritative DNS |
-| External (registrar DNS) | That domain’s authoritative DNS; enable Externally managed DNS on the allowlist |
+| External (registrar DNS) | That domain’s authoritative DNS; at Cloudflare set the record to DNS only |
 
 acme-bot does **not** write this CNAME. It only writes TXT under `acme.example.com`.
 
 Also ensure **CAA** allows Let's Encrypt (`letsencrypt.org`). Keep Amazon CAA too if you also use AWS.
 
-Wait for propagation. The Issue form pre-checks the CNAME via ACME BIND resolvers (or Admin external resolvers for external names).
+Wait for propagation. The CNAME is checked before Let's Encrypt is contacted. If it is missing or wrong, you are shown the exact record to publish.
 
 ## 3. Issue the certificate in acme-bot
 
@@ -57,7 +56,6 @@ If staging is on in config (`letsencrypt.staging: true`), you get a staging cert
 
 - [ ] Name allowed on your Certificate access allowlist
 - [ ] `_acme-challenge` CNAME published and left in place
-- [ ] External names: Externally managed DNS + External DNS resolvers set
 - [ ] CAA allows Let's Encrypt
 - [ ] Issuer set to Let's Encrypt on Issue
 - [ ] CSR-in or domains-only filled

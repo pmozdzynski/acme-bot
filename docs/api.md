@@ -255,6 +255,7 @@ Success: `201` with the usual cert fields plus `replaced_id`, `csr_rotated`, `re
 | `403` | Domains / cert not allowed for this token; or `revoke_old` without admin |
 | `404` | Unknown id/alias |
 | `409` | Active cert already exists for that exact name set (`POST /v1/certs` only) |
+| `422` | The `_acme-challenge` CNAME is missing or wrong; the message says which record to add |
 | `502` | Upstream ACME / DNS failure (message in body) |
 
 Error body shape: `{"error":"…"}`.

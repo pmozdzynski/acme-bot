@@ -55,12 +55,8 @@ type Zone struct {
 	Issuers []string `json:"issuers,omitempty"`
 	// DefaultIssuer is used when a request omits issuer and this allowlist
 	// covers the domains. Empty falls through to global/admin/config default.
-	DefaultIssuer string `json:"default_issuer,omitempty"`
-	// ExternalDNS: challenge CNAMEs live at an external registrar/DNS.
-	// Pre-issue CNAME checks use the container/host resolvers (/etc/resolv.conf),
-	// not the ACME BIND update nameservers.
-	ExternalDNS bool           `json:"external_dns,omitempty"`
-	Requesters  ZoneRequesters `json:"requesters"`
+	DefaultIssuer string         `json:"default_issuer,omitempty"`
+	Requesters    ZoneRequesters `json:"requesters"`
 }
 
 // IssuerSettings is Admin-editable global CA default (auth/issuer.json).
@@ -94,8 +90,8 @@ type ADConfig struct {
 	ConnectTimeoutSec int      `json:"connect_timeout_sec"`
 }
 
-// DNSCheckConfig holds resolvers used for pre-issue CNAME checks on allowlists
-// marked ExternalDNS (internal recursive DNS that can see registrar zones).
+// DNSCheckConfig holds resolvers used for pre-issue CNAME checks on names
+// outside zone_parent (recursive DNS that can see those zones).
 type DNSCheckConfig struct {
 	ExternalResolvers []string `json:"external_resolvers"`
 }
@@ -736,24 +732,6 @@ func (s *Store) EffectiveZoneIDs(username string, role string, adGroups []string
 	return ids, nil
 }
 
-// DomainUsesExternalDNS reports whether any allowlist covering domain has
-// ExternalDNS enabled (challenge CNAME checked via host/system resolvers).
-func (s *Store) DomainUsesExternalDNS(domain string) (bool, error) {
-	zones, err := s.ListZones()
-	if err != nil {
-		return false, err
-	}
-	for _, z := range zones {
-		if !z.ExternalDNS {
-			continue
-		}
-		if auth.MatchDomainList(z.Domains, domain) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 func (s *Store) DomainsForZoneIDs(zoneIDs []string) ([]string, error) {
 	set := map[string]struct{}{}
 	for _, id := range zoneIDs {
@@ -1027,7 +1005,7 @@ func (s *Store) SaveDNSCheck(cfg DNSCheckConfig) error {
 	return s.writeJSON(filepath.Join(s.dir, "dns_check.json"), cfg)
 }
 
-// ExternalResolvers returns configured resolvers for ExternalDNS CNAME checks.
+// ExternalResolvers returns configured resolvers for CNAME checks on outside names.
 func (s *Store) ExternalResolvers() ([]string, error) {
 	cfg, err := s.GetDNSCheck()
 	if err != nil {
