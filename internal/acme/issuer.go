@@ -407,7 +407,10 @@ func (i *Issuer) ensureChallengeCNAMEs(domains []string) error {
 			return fmt.Errorf("We could not look up the DNS record %s right now. Please try again in a few minutes.", name)
 		}
 		log.Printf("CNAME pre-check for %s via %s: want %s, got %q", name, via, target, got)
-		problems = append(problems, challengeProblem{domain: d, name: name, target: target, got: got})
+		problems = append(problems, challengeProblem{
+			domain: d, name: name, target: target, got: got,
+			cloudflare: dnsutil.HostedAtCloudflare(d, resolvers, timeout),
+		})
 	}
 	if len(problems) == 0 {
 		return nil

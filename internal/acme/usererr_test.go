@@ -11,7 +11,8 @@ import (
 	"github.com/miekg/dns"
 )
 
-// dnsServer answers CNAME queries from records; a "SERVFAIL" value fails.
+// dnsServer answers CNAME queries from records, and NS queries from entries
+// with an "NS " prefix; a "SERVFAIL" value fails.
 func dnsServer(t *testing.T, records map[string]string) string {
 	t.Helper()
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
@@ -22,6 +23,13 @@ func dnsServer(t *testing.T, records map[string]string) string {
 		m := new(dns.Msg)
 		m.SetReply(q)
 		name := q.Question[0].Name
+		if q.Question[0].Qtype == dns.TypeNS {
+			if ns, ok := records["NS "+name]; ok {
+				m.Answer = []dns.RR{&dns.NS{Hdr: dns.RR_Header{Name: name, Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 1}, Ns: ns}}
+			}
+			_ = w.WriteMsg(m)
+			return
+		}
 		switch target, ok := records[name]; {
 		case target == "SERVFAIL":
 			m.Rcode = dns.RcodeServerFailure
@@ -90,6 +98,27 @@ func TestMissingCNAMEMessage(t *testing.T) {
 	err = i.ensureChallengeCNAMEs([]string{"down.example.com"})
 	if err == nil || errors.As(err, &rec) || !strings.Contains(err.Error(), "try again") {
 		t.Errorf("a failed lookup must not be reported as a missing record: %v", err)
+	}
+}
+
+func TestCloudflareHintOnlyForCloudflare(t *testing.T) {
+	i := issuerWithDNS(t, map[string]string{
+		"NS example.com.": "kai.ns.cloudflare.com.",
+		"NS example.org.": "ns1.example-dns.net.",
+	})
+	for domain, want := range map[string]int{
+		"example.com": 1, "a.b.example.com": 1, "*.example.com": 1,
+		"demo.example.org": 0, "unknown.example.net": 0,
+	} {
+		err := i.ensureChallengeCNAMEs([]string{domain})
+		if err == nil || strings.Count(err.Error(), "Cloudflare") != want {
+			t.Errorf("%s: want %d mention(s) of Cloudflare, got: %v", domain, want, err)
+		}
+	}
+	// Mixed request: only the Cloudflare record carries the hint.
+	err := i.ensureChallengeCNAMEs([]string{"demo.example.com", "demo.example.org"})
+	if err == nil || strings.Count(err.Error(), "Cloudflare") != 1 {
+		t.Errorf("mixed: %v", err)
 	}
 }
 

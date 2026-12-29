@@ -61,6 +61,31 @@ func LookupCNAME(name string, resolvers []string, timeout time.Duration) (string
 	return "", fmt.Errorf("%w for %s", ErrNoCNAME, name)
 }
 
+// HostedAtCloudflare reports whether the zone holding domain uses Cloudflare
+// nameservers. It is only used for hints, so a failed lookup counts as no.
+func HostedAtCloudflare(domain string, resolvers []string, timeout time.Duration) bool {
+	labels := dns.SplitDomainName(strings.TrimPrefix(Bare(domain), "*."))
+	for ; len(labels) >= 2; labels = labels[1:] {
+		msg, err := exchange(strings.Join(labels, "."), dns.TypeNS, resolvers, timeout)
+		if err != nil {
+			return false
+		}
+		found := false
+		for _, rr := range msg.Answer {
+			if ns, ok := rr.(*dns.NS); ok {
+				found = true
+				if strings.HasSuffix(Bare(ns.Ns), ".ns.cloudflare.com") {
+					return true
+				}
+			}
+		}
+		if found {
+			return false
+		}
+	}
+	return false
+}
+
 func LookupTXT(name string, resolvers []string, timeout time.Duration) ([]string, error) {
 	msg, err := exchange(name, dns.TypeTXT, resolvers, timeout)
 	if err != nil {

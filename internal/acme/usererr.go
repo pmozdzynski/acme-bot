@@ -16,6 +16,7 @@ func (e *DNSRecordError) Error() string { return e.msg }
 type challengeProblem struct {
 	domain, name, target string
 	got                  string // current CNAME target; empty when there is none
+	cloudflare           bool   // the domain's DNS is at Cloudflare
 }
 
 func newDNSRecordError(problems []challengeProblem) *DNSRecordError {
@@ -32,12 +33,15 @@ func newDNSRecordError(problems []challengeProblem) *DNSRecordError {
 	}
 	for _, p := range problems {
 		fmt.Fprintf(&b, "\nType: CNAME\nName: %s\nTarget: %s\n", p.name, p.target)
+		if p.cloudflare {
+			b.WriteString("Proxy status: DNS only (your DNS is at Cloudflare)\n")
+		}
 		if p.got != "" {
 			fmt.Fprintf(&b, "Now points to: %s\n", p.got)
 		}
 	}
-	b.WriteString("\nAt Cloudflare, set the record to \"DNS only\". Then wait a few minutes and try again; " +
-		"after an earlier failed try it can take up to 30 minutes before a new record is seen.\n" +
+	b.WriteString("\nThen wait a few minutes and try again. If the record is still not seen, your DNS provider " +
+		"may need more time to publish it, sometimes up to an hour.\n" +
 		"Keep the record afterwards, renewals need it too.\n\nStep by step: " + HelpIssueLEPath)
 	return &DNSRecordError{msg: b.String()}
 }
