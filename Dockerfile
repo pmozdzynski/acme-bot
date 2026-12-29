@@ -4,7 +4,7 @@
 
 # Pinned to the build host's own architecture so the Go toolchain never runs
 # under emulation; CGO_ENABLED=0 makes the compile itself cross-architecture.
-FROM --platform=$BUILDPLATFORM golang:1.25.9-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
 
 ARG TARGETOS
 ARG TARGETARCH
