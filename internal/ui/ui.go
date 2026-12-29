@@ -1244,6 +1244,12 @@ func (u *UI) handleAdminZonesPost(w http.ResponseWriter, r *http.Request, su *Se
 }
 
 func (u *UI) handleAdminTokensGet(w http.ResponseWriter, r *http.Request, su *SessionUser) {
+	u.renderAdminTokens(w, r, su, "", flashFromQuery(r))
+}
+
+// renderAdminTokens shows a new secret in this one response. In a URL it would
+// end up in the browser history and in proxy logs.
+func (u *UI) renderAdminTokens(w http.ResponseWriter, r *http.Request, su *SessionUser, secret string, flash *Flash) {
 	zones, _ := u.auth.ListZones()
 	tokens, err := u.auth.ListTokens()
 	if err != nil {
@@ -1256,10 +1262,10 @@ func (u *UI) handleAdminTokensGet(w http.ResponseWriter, r *http.Request, su *Se
 			edit = t
 		}
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	u.render(w, "admin_tokens.html", page{
 		Title: "API tokens", Nav: "admin", AdminTab: "tokens", User: su, CSRF: u.csrf(r),
-		Zones: zones, Tokens: tokens, EditToken: edit, Flash: flashFromQuery(r),
-		NewToken: r.URL.Query().Get("token"),
+		Zones: zones, Tokens: tokens, EditToken: edit, Flash: flash, NewToken: secret,
 	})
 }
 
@@ -1280,7 +1286,7 @@ func (u *UI) handleAdminTokensPost(w http.ResponseWriter, r *http.Request, su *S
 		u.audit.LogHTTP(r, su.Username, "token.create", "ui", map[string]any{
 			"token_id": tok.ID, "token_name": tok.Name, "zone_ids": tok.ZoneIDs,
 		})
-		http.Redirect(w, r, "/ui/admin/tokens?ok=created&token="+plain, http.StatusSeeOther)
+		u.renderAdminTokens(w, r, su, plain, nil)
 	case "update":
 		id := r.FormValue("id")
 		if err := u.auth.UpdateToken(id, r.FormValue("name"), r.Form["zone_ids"]); err != nil {
@@ -1299,7 +1305,7 @@ func (u *UI) handleAdminTokensPost(w http.ResponseWriter, r *http.Request, su *S
 			return
 		}
 		u.audit.LogHTTP(r, su.Username, "token.rotate", "ui", map[string]any{"token_id": id})
-		http.Redirect(w, r, "/ui/admin/tokens?ok=rotated&token="+plain, http.StatusSeeOther)
+		u.renderAdminTokens(w, r, su, plain, nil)
 	case "revoke":
 		id := r.FormValue("id")
 		tok, _ := u.auth.GetToken(id)
